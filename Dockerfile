@@ -7,8 +7,8 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/
 RUN groupadd --gid 10001 sigmalens && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin sigmalens
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --upgrade "setuptools>=78.1.1" && pip install -r requirements.txt
-RUN find / -xdev \( -iname "*setuptools*" -o -iname "pkg_resources*" \) -not -path "/proc/*" 2>/dev/null | grep -v "/setuptools/" | head -30 # TEMP DIAG
+# pip is only needed to install the dependencies. Removing it also drops the setuptools 70.3.0 copy that pip vendors (CVE-2025-47273).
+RUN pip install -r requirements.txt && pip uninstall -y pip
 COPY sigmalens ./sigmalens
 RUN mkdir -p /data/sessions /data/reports && chown -R 10001:10001 /data
 USER 10001:10001
