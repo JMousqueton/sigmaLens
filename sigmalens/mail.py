@@ -5,6 +5,7 @@ import os
 import smtplib
 import time
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid, parseaddr
 
 from .config import Settings
 
@@ -62,6 +63,8 @@ def send(s: Settings, to: str, subject: str, text: str, html: str | None = None,
             return True
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = subject, s.smtp_from, to
+        domain = s.mail_domain or parseaddr(s.smtp_from)[1].rpartition("@")[2]
+        msg["Date"], msg["Message-ID"] = formatdate(localtime=True), make_msgid(domain=domain or None)   # ids on our own domain, not the host name
         msg.set_content(text)
         if html:
             msg.add_alternative(html, subtype="html")

@@ -1166,3 +1166,28 @@ def test_api_tokens_are_off_by_default_and_the_setting_applies_to_existing_token
     object.__setattr__(app.state.ctx.s, "api_tokens", "on")
     assert bearer(tok_a).get("/api/v1/reports").status_code == 200                  # switching back on restores existing tokens
     assert bearer(tok_t).get("/api/v1/reports").status_code == 401                  # except the one that was deleted
+
+
+def test_mail_message_id_uses_the_configured_domain(tmp_path, monkeypatch):
+    import smtplib
+
+    from sigmalens import mail
+    from sigmalens.config import Settings
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self): pass
+        def login(self, *a): pass
+        def send_message(self, m): sent.append(m)
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    for dom, want in (("", "@corp.example>"), ("mail.example.net", "@mail.example.net>")):
+        monkeypatch.setenv("SL_MAIL_DOMAIN", dom)
+        monkeypatch.setenv("SL_SMTP_FROM", "SigmaLens <noreply@corp.example>")
+        monkeypatch.setenv("SL_SMTP_HOST", "localhost")
+        monkeypatch.setenv("SL_MAIL_BACKEND", "smtp")
+        s = Settings()
+        assert mail.send(s, "a@b.test", "Hi", "text")
+        assert sent[-1]["Message-ID"].endswith(want) and sent[-1]["Date"]

@@ -22,6 +22,7 @@ services:
       SL_ALLOWED_EMAIL_DOMAINS: "${SL_ALLOWED_EMAIL_DOMAINS:-}"
       SL_PUBLIC_URL: "${SL_PUBLIC_URL:?public https address, passkeys are bound to its host}"
       SL_MAIL_BACKEND: smtp
+      SL_MAIL_DOMAIN: "${SL_MAIL_DOMAIN:-}"
       SL_SMTP_HOST: "${SL_SMTP_HOST:?mail server for sign-in codes}"
       SL_SMTP_PORT: "${SL_SMTP_PORT:-587}"
       SL_SMTP_USER: "${SL_SMTP_USER:-}"

@@ -128,6 +128,7 @@ All settings are environment variables, usually kept in a `.env` file (copy `.en
 | `SL_DEFAULT_ROLE` | `viewer` | Role of self-created accounts (`analyst` or `viewer`) |
 | `SL_PUBLIC_URL` | `http://localhost:8000` | Public address of the app. Passkeys are bound to its host name |
 | `SL_CODE_LIMIT` | `3` | Sign-in codes per address per 10 minutes |
+| `SL_MAIL_DOMAIN` | empty | Domain of the `Message-ID` header on every mail (`<id@domain>`). Empty uses the domain of `SL_SMTP_FROM` |
 | `SL_MAIL_BACKEND` | `smtp` | `smtp`, or `dev` (writes only the code to `dev-outbox.jsonl`; allowed only with `SL_INSECURE_COOKIES=1`) |
 | `SL_SMTP_HOST`, `SL_SMTP_PORT`, `SL_SMTP_USER`, `SL_SMTP_PASSWORD`, `SL_SMTP_FROM`, `SL_SMTP_STARTTLS` | empty, `587`, empty, empty, empty, `1` | Mail server for sign-in codes |
 | `SL_ANON_MODE` | `0` | `1` allows accounts-free analysis with strict rate limits; the report is reachable only by its secret link |

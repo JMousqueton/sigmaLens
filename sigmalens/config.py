@@ -51,6 +51,7 @@ class Settings:
     smtp_user: str = field(default_factory=lambda: os.environ.get("SL_SMTP_USER", ""))
     smtp_password: str = field(default_factory=lambda: os.environ.get("SL_SMTP_PASSWORD", ""))
     smtp_from: str = field(default_factory=lambda: os.environ.get("SL_SMTP_FROM", ""))
+    mail_domain: str = field(default_factory=lambda: os.environ.get("SL_MAIL_DOMAIN", "").strip())   # domain of the Message-ID; empty: that of SL_SMTP_FROM
     smtp_starttls: bool = field(default_factory=lambda: os.environ.get("SL_SMTP_STARTTLS", "1") == "1")
     anon_mode: bool = field(default_factory=lambda: os.environ.get("SL_ANON_MODE", "0") == "1")
     secure_cookies: bool = field(default_factory=lambda: os.environ.get("SL_INSECURE_COOKIES", "0") != "1")
