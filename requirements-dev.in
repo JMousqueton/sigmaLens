@@ -1,0 +1,9 @@
+-r requirements.txt
+pytest
+pytest-playwright
+playwright
+jsonschema
+ruff
+mypy
+cyclonedx-bom
+pip-audit

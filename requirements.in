@@ -1,0 +1,17 @@
+# Direct runtime dependencies. requirements.txt is the pinned, complete freeze of these.
+pySigma
+pySigma-backend-sqlite
+pySigma-pipeline-sysmon
+pySigma-pipeline-windows
+evtx
+py7zr
+defusedxml
+regex
+PyYAML
+fastapi
+uvicorn
+httpx
+argon2-cffi
+webauthn
+python-multipart
+cryptography

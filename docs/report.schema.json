@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sigmalens.invalid/schema/report-1.0.json",
+  "title": "SigmaLens report",
+  "type": "object",
+  "$defs": {"counts": {"type": "array", "items": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "integer"}], "minItems": 2, "maxItems": 2}}},
+  "required": ["schema_version", "metadata", "summary", "detections", "attack_techniques", "timeline", "top"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "metadata": {
+      "type": "object",
+      "required": ["report_id", "session_id", "created_at", "expires_at", "tool", "tool_version", "status",
+                   "duration_seconds", "ruleset", "pipelines", "attack_version", "matched_events_mode", "inputs"],
+      "properties": {
+        "report_id": {"type": "string"}, "session_id": {"type": "string"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "expires_at": {"type": "string", "format": "date-time"},
+        "tool": {"const": "sigmalens"}, "tool_version": {"type": "string"},
+        "status": {"enum": ["analysis_done_purging", "completed"]},
+        "duration_seconds": {"type": "number", "minimum": 0},
+        "ruleset": {"type": "object", "required": ["name", "version", "hash", "rule_count"],
+                    "properties": {"name": {"type": "string"}, "version": {"type": "string"},
+                                   "hash": {"type": "string"}, "rule_count": {"type": "integer"}}},
+        "pipelines": {"type": "array", "items": {"type": "string"}},
+        "attack_version": {"type": "string"},
+        "matched_events_mode": {"enum": ["full", "redacted", "none"]},
+        "retention_notice": {"type": "string"}, "events_trimmed_for_size": {"type": "boolean"},
+        "inputs": {"type": "array", "items": {"type": "object",
+                   "required": ["name", "sha256", "size_bytes", "format", "events"],
+                   "properties": {"name": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                                  "size_bytes": {"type": "integer"}, "format": {"type": "string"},
+                                  "events": {"type": "integer"}}}}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["events_analyzed", "rules_total", "rules_evaluated", "rules_triggered", "detections_total",
+                   "by_severity", "hosts_affected"],
+      "properties": {
+        "events_analyzed": {"type": "integer"}, "rules_total": {"type": "integer"},
+        "rules_evaluated": {"type": "integer"}, "rules_not_applicable": {"type": "integer"},
+        "rules_errored": {"type": "integer"}, "rules_skipped": {"type": "integer"},
+        "rules_skipped_logsource": {"type": "integer"}, "data_platforms": {"type": "array", "items": {"type": "string"}},
+        "rules_skipped_reasons": {"type": "object", "additionalProperties": {"type": "integer"}},
+        "rules_error_reasons": {"type": "object", "additionalProperties": {"type": "integer"}},
+        "rules_triggered": {"type": "integer"}, "detections_total": {"type": "integer"},
+        "by_severity": {"type": "object", "required": ["critical", "high", "medium", "low", "informational"],
+                        "additionalProperties": {"type": "integer"}},
+        "time_start": {"type": ["string", "null"]}, "time_end": {"type": ["string", "null"]},
+        "hosts_affected": {"type": "integer"}
+      }
+    },
+    "detections": {"type": "array", "items": {
+      "type": "object",
+      "required": ["rule_id", "title", "level", "count", "techniques", "tactics", "tags", "events"],
+      "properties": {
+        "rule_id": {"type": "string"}, "title": {"type": "string"},
+        "level": {"enum": ["critical", "high", "medium", "low", "informational"]},
+        "status": {"type": "string"}, "description": {"type": "string"},
+        "tags": {"type": "array", "items": {"type": "string"}},
+        "techniques": {"type": "array", "items": {"type": "string"}},
+        "tactics": {"type": "array", "items": {"type": "string"}},
+        "count": {"type": "integer", "minimum": 1},
+        "first_seen": {"type": ["string", "null"]}, "last_seen": {"type": ["string", "null"]},
+        "references": {"type": "array", "items": {"type": "string"}},
+        "falsepositives": {"type": "array", "items": {"type": "string"}},
+        "rule_yaml": {"type": "string"},
+        "events": {"type": ["array", "null"], "items": {"type": "object"}},
+        "events_truncated": {"type": "boolean"},
+        "facets": {"type": "object"}
+      }}},
+    "attack_techniques": {"type": "array", "items": {
+      "type": "object", "required": ["id", "name", "tactics", "count", "max_level", "rules"],
+      "properties": {"id": {"type": "string", "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"}, "name": {"type": "string"},
+                     "tactics": {"type": "array", "items": {"type": "string"}}, "count": {"type": "integer"},
+                     "max_level": {"enum": ["critical", "high", "medium", "low", "informational"]},
+                     "rules": {"type": "array", "items": {"type": "object", "required": ["id", "title"]}}}}},
+    "timeline": {"type": "array", "items": {"type": "object", "required": ["bucket", "level", "rule_id", "count"],
+                 "properties": {"bucket": {"type": "string"}, "level": {"type": "string"}, "rule_id": {"type": "string"}, "count": {"type": "integer"}}}},
+    "overview": {"type": "object", "description": "What the analysed events contained: counts of channels, event ids, providers and source files", "properties": {"events": {"type": "integer"}, "fields": {"type": "integer"}, "channels": {"$ref": "#/$defs/counts"}, "event_ids": {"$ref": "#/$defs/counts"}, "providers": {"$ref": "#/$defs/counts"}, "sources": {"$ref": "#/$defs/counts"}}},
+    "top": {"type": "object", "properties": {"rules": {"type": "array", "items": {"type": "object", "required": ["value", "count"], "properties": {"value": {"type": "string"}, "count": {"type": "integer"}}}}, "hosts": {"type": "array", "items": {"type": "object", "required": ["value", "count"], "properties": {"value": {"type": "string"}, "count": {"type": "integer"}}}}, "users": {"type": "array", "items": {"type": "object", "required": ["value", "count"], "properties": {"value": {"type": "string"}, "count": {"type": "integer"}}}}, "processes": {"type": "array", "items": {"type": "object", "required": ["value", "count"], "properties": {"value": {"type": "string"}, "count": {"type": "integer"}}}}, "ips": {"type": "array", "items": {"type": "object", "required": ["value", "count"], "properties": {"value": {"type": "string"}, "count": {"type": "integer"}}}}}}
+  }
+}

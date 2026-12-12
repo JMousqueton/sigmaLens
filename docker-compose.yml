@@ -1,0 +1,95 @@
+# UNTESTED in the build environment (no Docker available there). Review before first use.
+name: sigmalens
+
+x-hardening: &hardening
+  image: sigmalens:local
+  build: .
+  user: "10001:10001"
+  read_only: true                      # root filesystem is read-only; writable paths are volumes/tmpfs below
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]   # Docker's default seccomp profile stays enabled
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *hardening
+    environment:
+      SL_DATA_DIR: /data
+      SL_MASTER_KEY: "${SL_MASTER_KEY:?generate one with: python -m sigmalens.cli genkey}"
+      SL_IDENTITY_KEY: "${SL_IDENTITY_KEY:?generate one with: python -m sigmalens.cli genkey}"
+      SL_EMAIL_SALT: "${SL_EMAIL_SALT:?salt for email address encryption, 16+ characters}"
+      SL_ADMIN_EMAILS: "${SL_ADMIN_EMAILS:?comma-separated admin email addresses}"
+      SL_ALLOWED_EMAIL_DOMAINS: "${SL_ALLOWED_EMAIL_DOMAINS:-}"
+      SL_PUBLIC_URL: "${SL_PUBLIC_URL:?public https address, passkeys are bound to its host}"
+      SL_MAIL_BACKEND: smtp
+      SL_SMTP_HOST: "${SL_SMTP_HOST:?mail server for sign-in codes}"
+      SL_SMTP_PORT: "${SL_SMTP_PORT:-587}"
+      SL_SMTP_USER: "${SL_SMTP_USER:-}"
+      SL_SMTP_PASSWORD: "${SL_SMTP_PASSWORD:-}"
+      SL_SMTP_FROM: "${SL_SMTP_FROM:?sender address}"
+      SL_TRUST_PROXY: "1"
+      SL_RULESET_UPDATE_DAYS: ${SL_RULESET_UPDATE_DAYS:-7}
+      SL_API_TOKENS: ${SL_API_TOKENS:-off}
+      SL_RULESET_CHANNEL: ${SL_RULESET_CHANNEL:-main}
+      SL_EXPIRY_REMINDER_DAYS: ${SL_EXPIRY_REMINDER_DAYS:-7}
+      SL_AUDIT_RETENTION_DAYS: ${SL_AUDIT_RETENTION_DAYS:-365}
+      SL_INACTIVE_USER_DAYS: ${SL_INACTIVE_USER_DAYS:-100}
+      SL_ANON_MODE: ${SL_ANON_MODE:-0}
+      REPORT_RETENTION_DAYS: ${REPORT_RETENTION_DAYS:-90}
+      REPORT_INCLUDE_MATCHED_EVENTS: ${REPORT_INCLUDE_MATCHED_EVENTS:-full}
+    volumes:
+      - data:/data
+      - sessions:/data/sessions
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    networks: [front]
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 200
+
+  worker:
+    <<: *hardening
+    command: ["python", "-m", "sigmalens.worker"]
+    environment:
+      SL_DATA_DIR: /data
+      SL_MASTER_KEY: "${SL_MASTER_KEY:?}"
+      REPORT_RETENTION_DAYS: ${REPORT_RETENTION_DAYS:-90}
+      REPORT_INCLUDE_MATCHED_EVENTS: ${REPORT_INCLUDE_MATCHED_EVENTS:-full}
+      MAX_DURATION_SECONDS: ${MAX_DURATION_SECONDS:-3600}
+    volumes:
+      - data:/data
+      - sessions:/data/sessions
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    network_mode: none                 # hostile logs and rules are parsed here: no network at all
+    mem_limit: 4g
+    cpus: 2.0
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sqlite3;sqlite3.connect('/data/meta.sqlite',timeout=3).execute('select 1')"]
+      interval: 30s
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["80:80", "443:443"]
+    environment:
+      SL_DOMAIN: ${SL_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    tmpfs: ["/tmp"]
+    networks: [front]
+    depends_on: [web]
+
+networks:
+  front: {}
+
+volumes:
+  data: {}
+  sessions: {}      # dedicated volume for per-session working dirs; purged after every analysis
+  caddy_data: {}
+  caddy_config: {}

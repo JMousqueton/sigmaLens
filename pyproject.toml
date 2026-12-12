@@ -1,0 +1,25 @@
+[project]
+name = "sigmalens"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 130
+extend-exclude = ["tests/samples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "S", "UP"]
+ignore = ["E501", "E701", "E702", "E731", "S101", "B008", "UP038"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B011", "E741"]
+"sigmalens/demo.py" = ["S311"]   # deterministic demo data, not security randomness
+"tools/*" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+check_untyped_defs = false
+
+[tool.pytest.ini_options]
+filterwarnings = ["ignore::DeprecationWarning"]

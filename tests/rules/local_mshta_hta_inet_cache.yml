@@ -1,0 +1,24 @@
+title: Mshta Executing HTA From Browser Cache (SigmaLens test rule)
+id: 5f0c2c58-5b0e-4a64-9a55-0a2b7c1e9d01
+status: test
+description: Test rule authored for SigmaLens. Not from SigmaHQ.
+references:
+    - https://attack.mitre.org/techniques/T1218/005/
+author: SigmaLens tests
+date: 2026-12-10
+tags:
+    - attack.execution
+    - attack.t1218.005
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith: '\mshta.exe'
+        CommandLine|contains|all:
+            - 'Temporary Internet Files'
+            - '.hta'
+    condition: selection
+falsepositives:
+    - Legacy intranet apps
+level: high

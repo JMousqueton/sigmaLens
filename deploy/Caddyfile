@@ -1,0 +1,13 @@
+{$SL_DOMAIN:localhost} {
+	encode zstd gzip
+	request_body {
+		max_size 16MB          # one upload chunk is at most SL_MAX_CHUNK_BYTES (8 MB default)
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy web:8000 {
+		flush_interval -1      # keep server-sent progress events flowing
+	}
+}
