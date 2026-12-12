@@ -128,7 +128,6 @@ All settings are environment variables, usually kept in a `.env` file (copy `.en
 | `SL_RULESET_UPDATE_DAYS` | `7` | The web process checks SigmaHQ this often and installs newer rules. `0` turns it off. Failures are retried after a day and shown in the admin Rulesets tab |
 | `SL_RULESET_CHANNEL` | `main` | What the update follows: `main` is SigmaHQ's newest commit (newest rules, the default), `release` is the latest tagged release (tested snapshots, usually weeks behind) |
 | `SL_EXPIRY_REMINDER_DAYS` | `7` | Email people whose reports expire within this many days (if their reminder setting is on). `0` sends none |
-| `SL_SEED_DEMO` | `0` | Development and tests only: registers 24 authored demo rules when no ruleset exists |
 | `SL_INACTIVE_USER_DAYS` | `100` | Non-admin accounts with no sign-in (or API token use) for this long are deleted with their reports, rules, passkeys and tokens. Admins are never removed. `0` keeps everyone |
 | `SL_AUDIT_RETENTION_DAYS` | `365` | Audit-log and ruleset-log rows older than this are deleted. `0` keeps them forever |
 | `SL_BACKGROUND` | `1` | `1` runs the email and scheduled-update loop inside the web process. Set `0` on extra web replicas (only one process needs it) |

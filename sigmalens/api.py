@@ -47,12 +47,6 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
 
 def bootstrap(c: Ctx) -> None:
     s = c.s
-    if s.seed_demo and not c.store.one("SELECT 1 FROM rulesets LIMIT 1"):
-        from . import demo
-        d = os.path.join(s.data_dir, "rulesets", "demo")
-        demo.write_rules(d)
-        rid = register_ruleset(c.store, c.clock, "demo", "bundled-demo", "1", d)
-        log_event(c.store, c.clock, "register", "startup", "system", "ok", ref="1", ruleset_id=rid, rule_count=c.store.one("SELECT rule_count FROM rulesets WHERE id=?", (rid,))["rule_count"])
     if s.bundled_rules_dir and os.path.isdir(s.bundled_rules_dir) and not c.store.one("SELECT 1 FROM rulesets LIMIT 1"):
         rid = register_ruleset(c.store, c.clock, "bundled", "bundled", "1", s.bundled_rules_dir)
         log_event(c.store, c.clock, "register", "startup", "system", "ok", ref="1", ruleset_id=rid, rule_count=c.store.one("SELECT rule_count FROM rulesets WHERE id=?", (rid,))["rule_count"])

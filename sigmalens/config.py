@@ -72,7 +72,6 @@ class Settings:
     master_key_previous: tuple = field(default_factory=lambda: tuple(k for k in os.environ.get("SL_MASTER_KEY_PREVIOUS", "").split(",") if k))
     allow_unencrypted: bool = field(default_factory=lambda: os.environ.get("SL_ALLOW_UNENCRYPTED", "0") == "1")
     max_report_bytes: int = field(default_factory=lambda: _int("SL_MAX_REPORT_BYTES", 40 * 1024 * 1024))
-    seed_demo: bool = field(default_factory=lambda: os.environ.get("SL_SEED_DEMO", "0") == "1")
     purge_retries: int = field(default_factory=lambda: _int("PURGE_RETRIES", 3))
 
     def __post_init__(self):

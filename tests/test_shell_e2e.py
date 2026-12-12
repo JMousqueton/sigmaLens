@@ -10,6 +10,7 @@ from sigmalens import demo
 from sigmalens.api import create_app
 from sigmalens.config import Settings
 from sigmalens.crypto import generate_master_key
+from sigmalens.engine.rulesets import register as register_ruleset
 from sigmalens.worker import run_one
 
 pw = pytest.importorskip("playwright.sync_api")
@@ -35,9 +36,12 @@ def live(tmp_path_factory):
     LIVE_DIR[0] = str(d)
     sock = socket.socket(); sock.bind(("127.0.0.1", 0)); port = sock.getsockname()[1]; sock.close()
     s = Settings(background=False, data_dir=str(d), secure_cookies=False, master_key=generate_master_key(), identity_key="e2e-identity-key", email_salt="e2e-email-salt-0123456789",
-                 admin_emails=(ADMIN,), mail_backend="dev", code_limit=100, public_url=f"http://localhost:{port}", seed_demo=True,
+                 admin_emails=(ADMIN,), mail_backend="dev", code_limit=100, public_url=f"http://localhost:{port}",
                  max_chunk_bytes=200_000)
     app = create_app(s)
+    rules = os.path.join(str(d), "rulesets", "demo")
+    demo.write_rules(rules)
+    register_ruleset(app.state.ctx.store, app.state.ctx.clock, "demo", "bundled-demo", "1", rules)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     t = threading.Thread(target=server.run, daemon=True); t.start()
     stop = threading.Event()
