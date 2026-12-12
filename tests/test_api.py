@@ -485,7 +485,10 @@ def test_hayabusa_update_follows_the_same_schedule(tmp_path, monkeypatch):
     s2, app2, _ = make(tmp_path / "off", ruleset_update_days=0)
     assert app2.state.bg.update_source("hayabusa") == "off"
     s3, app3, _ = make(tmp_path / "noh", hayabusa_rules=False)
-    assert app3.state.bg.maintenance()["hayabusa"] == "off"
+    calls = []
+    monkeypatch.setattr(rf, "resolve_latest_ref", lambda channel="main": calls.append("sigmahq") or (_ for _ in ()).throw(OSError("offline")))
+    monkeypatch.setattr(rf, "latest_commit_ref", lambda repo=rf.REPO_SIGMAHQ: calls.append(repo) or (_ for _ in ()).throw(OSError("offline")))
+    assert app3.state.bg.maintenance()["hayabusa"] == "off" and calls == ["sigmahq"]                   # switched off: Hayabusa is never contacted
 
 
 def test_fetch_sigmahq_pinned_and_filtered(env):
