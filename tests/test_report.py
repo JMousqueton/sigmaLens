@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import jsonschema
 import pytest
+from sample_evtx_helper import sample_evtx
 
 from sigmalens.analyze import Options, make_analysis
 from sigmalens.clock import FakeClock
@@ -42,7 +43,7 @@ def run_analysis(tmp_path, uploads, mode="full", options=None, **kw):
 
 @pytest.fixture(scope="module")
 def evtx_bytes():
-    return open(os.path.join(HERE, "samples", "sysmon_mshta_sharpshooter.evtx"), "rb").read()
+    return sample_evtx()
 
 
 def test_pipeline_report_matches_schema_and_files(tmp_path, evtx_bytes):

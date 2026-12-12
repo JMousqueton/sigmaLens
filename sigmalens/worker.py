@@ -67,7 +67,7 @@ def run_one(settings: Settings, store: Store, clock: Clock, lc: Lifecycle, jobs:
         analysis = make_analysis(
             settings, uploads,
             {"name": rs["name"], "version": rs["version"], "hash": rs["hash"], "rule_count": rs["rule_count"]},
-            rs["path"], analysis_opts, custom,
+            str(rs["path"]), analysis_opts, custom,
             progress=lambda stage, pct, info: jobs.progress(sid, stage, pct, info))
         report_id = lc.run(sid, analysis, cancel_flag=jobs.cancel_flag(sid))
         if report_id and opts.get("share_hash"):  # anonymous mode: report reachable only via its secret link

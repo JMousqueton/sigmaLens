@@ -31,7 +31,8 @@ def _list(v, n=30, m=300) -> list[str]:
 
 def _entry(fn: str, doc: dict) -> dict:
     tags = [t.lower() for t in _list(doc.get("tags"), 60, 80)]
-    ls = doc.get("logsource") if isinstance(doc.get("logsource"), dict) else {}
+    raw_ls = doc.get("logsource")
+    ls: dict = raw_ls if isinstance(raw_ls, dict) else {}
     level = _s(doc.get("level"), 20).lower()
     rid = _s(doc.get("id"), 80)
     if not RULE_ID.match(rid):

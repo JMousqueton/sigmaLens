@@ -4,6 +4,7 @@ import time
 from datetime import UTC
 
 import pytest
+from sample_evtx_helper import sample_evtx_path
 
 from sigmalens.engine import rules as R
 from sigmalens.engine.run import run_rules
@@ -17,7 +18,7 @@ HERE = os.path.dirname(__file__)
 def evtx_db(tmp_path_factory):
     p = str(tmp_path_factory.mktemp("db") / "e.sqlite")
     ld = Loader(p, 10**6)
-    ld.load_file(os.path.join(HERE, "samples", "sysmon_mshta_sharpshooter.evtx"))
+    ld.load_file(sample_evtx_path())
     ld.close()
     return p
 

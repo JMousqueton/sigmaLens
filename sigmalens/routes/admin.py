@@ -184,7 +184,7 @@ def register(app, api, d) -> None:
         elif s.default_role == "viewer":
             warnings.append("Self-created accounts get the 'viewer' role, which cannot upload logs. Set SL_DEFAULT_ROLE=analyst.")
         newest = q.one("SELECT MAX(created_at) AS t FROM rulesets")["t"]
-        if newest and ago(newest) > 30 * 86400:
+        if newest and (ago(newest) or 0) > 30 * 86400:
             warnings.append("The newest ruleset is more than 30 days old. Fetch a newer SigmaHQ release in the Rulesets tab.")
         if q.one("SELECT 1 FROM ruleset_log WHERE id=(SELECT MAX(id) FROM ruleset_log) AND status='failed'"):
             warnings.append("The last ruleset update failed. See the Rulesets tab.")

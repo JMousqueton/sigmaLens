@@ -93,9 +93,9 @@ def check(text: str, sample: str | None = None, ruleset_path: str | None = None)
         out["warnings"].append("No ATT&CK technique tag (for example attack.t1059.001), so it will not appear on the ATT&CK map")
     if r.kind == "correlation":
         ts = _sample_time_field(sample) or "SystemTime"
-        e = R.finish_correlation(r, R.DEFAULT_PIPELINES, ts)
-        if e:
-            err.append(e)
+        corr_err = R.finish_correlation(r, R.DEFAULT_PIPELINES, ts)
+        if corr_err:
+            err.append(corr_err)
             return out
         out["warnings"].append(f"Correlation rules group events by time. This one will use the data's time column ({ts} here); logs without one are skipped.")
     out.update(ok=True, kind=r.kind, title=r.title, level=r.level if r.level in LEVELS else "medium", techniques=r.techniques, tactics=r.tactics,

@@ -7,6 +7,7 @@ import tarfile
 import zipfile
 
 import pytest
+from sample_evtx_helper import sample_evtx_path
 
 from sigmalens.ingest.archive import extract_all
 from sigmalens.ingest.flatten import flatten
@@ -41,7 +42,7 @@ def test_detect_and_load_jsonl_csv_audit_xml(tmp_path):
 
 
 def test_real_evtx():
-    path = os.path.join(HERE, "samples", "sysmon_mshta_sharpshooter.evtx")
+    path = sample_evtx_path()
     assert detect(path) == "evtx"
     import tempfile
     with tempfile.TemporaryDirectory() as d:

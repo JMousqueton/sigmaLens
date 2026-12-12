@@ -104,11 +104,11 @@ def make_analysis(settings: Settings, uploads: list[tuple[str, str]], ruleset: d
         trange = db.execute(f'SELECT min("{tcol}"), max("{tcol}") FROM logs').fetchone() if tcol else (None, None)  # noqa: S608
         db.close()
 
-        for r in [r for r in rules if r.kind == "correlation"]:   # converted now: they need the data's own time column
-            err = R.finish_correlation(r, opts.pipelines, tcol) if tcol else "the data has no timestamp field to window events by"
-            if err:
-                skipped.append(R.Skipped(r.id, err))
-                rules.remove(r)
+        for corr_rule in [x for x in rules if x.kind == "correlation"]:   # converted now: they need the data's own time column
+            corr_err = R.finish_correlation(corr_rule, opts.pipelines, tcol) if tcol else "the data has no timestamp field to window events by"
+            if corr_err:
+                skipped.append(R.Skipped(corr_rule.id, corr_err))
+                rules.remove(corr_rule)
         progress("match", 60, {"rules": len(rules)})
         dets, stats = run_rules(
             ctx.db_path, rules, workers=opts.workers, events_mode=opts.events_mode,

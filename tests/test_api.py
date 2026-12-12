@@ -6,13 +6,13 @@ import tarfile
 
 import pytest
 from fastapi.testclient import TestClient
+from sample_evtx_helper import sample_evtx
 
 from sigmalens.api import create_app
 from sigmalens.config import Settings
 from sigmalens.worker import run_one
 
 HERE = os.path.dirname(__file__)
-EVTX = open(os.path.join(HERE, "samples", "sysmon_mshta_sharpshooter.evtx"), "rb").read()
 ADMIN = "admin@example.org"
 IDKEY = "test-identity-key-pinned"
 SALT = "test-email-salt-0123456789"
@@ -85,7 +85,8 @@ def upload(c, sid, data, name="sample.evtx", chunk=30000):
     return u, c.post(f"/api/v1/sessions/{sid}/uploads/{u['upload_id']}/complete")
 
 
-def full_run(c, app, rid, data=EVTX, name="sample.evtx", **opts):
+def full_run(c, app, rid, data=None, name="sample.evtx", **opts):
+    data = sample_evtx() if data is None else data
     sid = c.post("/api/v1/sessions").json()["session_id"]
     _, done = upload(c, sid, data, name)
     assert done.status_code == 200, done.text
@@ -245,7 +246,7 @@ def test_roles_and_isolation(env):
 def test_full_flow_purge_report_share_delete(env):
     s, app, c, rid = env
     sid = c.post("/api/v1/sessions").json()["session_id"]
-    u, done = upload(c, sid, EVTX)
+    u, done = upload(c, sid, sample_evtx())
     assert u["chunks"] == 3 and done.json()["format"] == "evtx"
     assert os.path.exists(os.path.join(s.sessions_dir, sid))                # data present before analysis
     assert c.post(f"/api/v1/sessions/{sid}/start", json={"ruleset_id": rid}).status_code == 200
@@ -296,7 +297,7 @@ def test_report_not_served_until_purge_confirmed(env):
 def test_cancel_queued_purges_immediately(env):
     s, app, c, rid = env
     sid = c.post("/api/v1/sessions").json()["session_id"]
-    upload(c, sid, EVTX)
+    upload(c, sid, sample_evtx())
     c.post(f"/api/v1/sessions/{sid}/start", json={"ruleset_id": rid})
     assert c.post(f"/api/v1/sessions/{sid}/cancel").json()["status"] == "cancelled"
     assert not os.path.exists(os.path.join(s.sessions_dir, sid))
@@ -306,7 +307,7 @@ def test_cancel_queued_purges_immediately(env):
 def test_cancel_before_start_purges(env):
     s, app, c, rid = env
     sid = c.post("/api/v1/sessions").json()["session_id"]
-    upload(c, sid, EVTX)
+    upload(c, sid, sample_evtx())
     c.post(f"/api/v1/sessions/{sid}/cancel")
     assert not os.path.exists(os.path.join(s.sessions_dir, sid))
 
@@ -314,7 +315,7 @@ def test_cancel_before_start_purges(env):
 def test_custom_rule_and_malicious_rules(env):
     s, app, c, rid = env
     sid = c.post("/api/v1/sessions").json()["session_id"]
-    upload(c, sid, EVTX)
+    upload(c, sid, sample_evtx())
     evil = c.post(f"/api/v1/sessions/{sid}/rules", content=b"title: x\nid: !!python/object/apply:os.system ['id']\n")
     assert evil.status_code == 422
     assert c.post(f"/api/v1/sessions/{sid}/rules", content=b"x" * 300_000).status_code == 413
@@ -395,7 +396,7 @@ def test_anonymous_flow_secret_link_only(tmp_path):
     anon = TestClient(app)
     first = anon.post("/api/v1/sessions").json()
     sid, link = first["session_id"], first["report_link_token"]
-    _, done = upload(anon, sid, EVTX)
+    _, done = upload(anon, sid, sample_evtx())
     assert done.status_code == 200
     assert anon.post(f"/api/v1/sessions/{sid}/start", json={"ruleset_id": rid}).status_code == 200
     work(app)
@@ -456,7 +457,7 @@ def test_fetch_sigmahq_pinned_and_filtered(env):
 def test_cancel_running_job_sets_flag(env):
     s, app, c, rid = env
     sid = c.post("/api/v1/sessions").json()["session_id"]
-    upload(c, sid, EVTX)
+    upload(c, sid, sample_evtx())
     c.post(f"/api/v1/sessions/{sid}/start", json={"ruleset_id": rid})
     ctx = app.state.ctx
     assert ctx.jobs.claim()["id"] == sid                 # worker picked it up
@@ -803,7 +804,7 @@ def test_personal_rules_run_in_an_analysis_alone_or_with_a_ruleset(env):
     titles = lambda: json.loads(c.get(f"/api/v1/reports/{c.get('/api/v1/reports'.replace('//', '/')).json()[0]['id']}/files/report.json").content)  # noqa: E731
     # no personal rules yet: both options are refused
     sid = c.post("/api/v1/sessions").json()["session_id"]
-    upload(c, sid, EVTX)
+    upload(c, sid, sample_evtx())
     assert c.post(f"/api/v1/sessions/{sid}/start", json={"ruleset_id": "mine"}).status_code == 422
     assert c.post(f"/api/v1/sessions/{sid}/start", json={"ruleset_id": rid, "my_rules": True}).status_code == 422
     c.post(f"/api/v1/sessions/{sid}/cancel")
