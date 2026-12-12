@@ -546,14 +546,14 @@ const TABS = [["overview", "gauge-high", "Overview"], ["users", "users", "Users"
 async function adminView() {
   clearTimers(); renderShell();
   if (!me.user || me.user.role !== "admin") { location.href = "/"; return; }
-  const tab = (location.hash.slice(1) || "overview"), body = h("div");
+  const [tab, sub] = (location.hash.slice(1) || "overview").split("/"), body = h("div");
   show(pageHead("Administration", "Application, database and queue health. Log content is never shown. Account email addresses appear on the Users tab only.", btn("", "rotate", "Refresh", () => adminView())),
     h("div", { class: "tabs", role: "tablist" }, TABS.map(([k, i, l]) => h("button", { class: tab === k ? "on" : "", role: "tab", onclick: () => { location.hash = k; } }, ic(i), l))), body);
   body.append(h("div", { class: "skel" }));
   try {
     if (tab === "users") return body.replaceChildren(...await adminUsers());
     if (tab === "audit") return body.replaceChildren(...await adminAudit());
-    if (tab === "rulesets") return body.replaceChildren(...await adminRulesets());
+    if (tab === "rulesets") return body.replaceChildren(...await adminRulesets(sub ? decodeURIComponent(sub) : ""));
     const o = await api("/admin/overview");
     body.replaceChildren(...(tab === "jobs" ? adminJobs(o) : tab === "system" ? adminSystem(o) : adminOverview(o)));
     if (tab === "overview" || tab === "jobs") every(async () => { try { const n = await api("/admin/overview"); body.replaceChildren(...(tab === "jobs" ? adminJobs(n) : adminOverview(n))); } catch (e) {} }, 15000);
@@ -617,7 +617,7 @@ async function adminUsers() {
         return h("tr", {}, h("td", {}, u.email ? h("b", {}, u.email) : h("span", { class: "muted", title: "Filled in at this account's next sign-in" }, "not stored yet"), " ", h("span", { class: "mono small muted" }, u.id.slice(0, 8)), self ? h("span", { class: "chip", style: "margin-left:8px" }, "you") : null), h("td", { style: "min-width:120px" }, sel), h("td", {}, fmtDate(u.created_at)), h("td", {}, fmtDate(u.last_login_at)), h("td", {}, u.passkeys),
           h("td", {}, u.disabled ? h("span", { class: "chip err" }, "Disabled") : h("span", { class: "chip ok" }, "Active")), h("td", {}, self ? null : btn("sm " + (u.disabled ? "" : "danger"), u.disabled ? "user-check" : "user-slash", u.disabled ? "Enable" : "Disable", () => toggle(u)))); })))))];
 }
-async function adminRulesets() {
+async function adminRulesets(sel = "") {
   const [o, log] = await Promise.all([api("/admin/overview"), api("/admin/rulesets/log?limit=100")]);
   const ref = h("input", { placeholder: "SigmaHQ tag or commit, e.g. r2026-11-01", pattern: "[A-Za-z0-9._\\-/]{1,100}", maxlength: 100, required: true });
   const msg = h("p", { class: "err", role: "alert" }), go = h("button", { class: "btn primary" }, ic("cloud-arrow-down"), "Fetch and register");
@@ -628,20 +628,21 @@ async function adminRulesets() {
   const chip = s => h("span", { class: "chip " + (s === "ok" ? "ok" : s === "failed" ? "err" : "gray") }, ic(s === "ok" ? "check" : s === "failed" ? "xmark" : "equals"), s === "unchanged" ? "no change" : s);
   const delta = d => d == null ? "-" : h("span", { class: d > 0 ? "" : "muted" }, d > 0 ? "+" + d : String(d));
   const holder = h("div");
+  const logCard = l2 => h("div", { class: "card" }, h("h2", {}, ic("list"), "Update log"), l2.length ? h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["When", "Action", "Source", "Ref", "Result", "Rules", "Change", "Time", "Error"].map(x => h("th", {}, x)))),
+        h("tbody", {}, l2.map(r => h("tr", {}, h("td", {}, fmtDate(r.ts)), h("td", {}, r.action), h("td", {}, h("span", { class: "chip gray" }, r.via)), h("td", { class: "mono small" }, r.ref ? r.ref.slice(0, 14) : "-"), h("td", {}, chip(r.status)),
+          h("td", {}, r.rule_count != null ? r.rule_count.toLocaleString() : "-"), h("td", {}, delta(r.rule_delta)), h("td", {}, r.duration_ms != null ? (r.duration_ms / 1000).toFixed(1) + " s" : "-"), h("td", { class: "err small" }, r.error || "")))))) : h("div", { class: "empty" }, "Nothing logged yet."));
   function render(o2, l2) {
     const last = l2.find(r => r.status === "ok" || r.status === "unchanged");
     holder.replaceChildren(
       h("div", { class: "grid g2" },
         h("div", { class: "card" }, h("h2", {}, ic("book"), "Installed rulesets"), o2.rulesets.length ? kv(o2.rulesets.map(r => [r.name + " " + r.version.slice(0, 12), `${r.rule_count.toLocaleString()} rules · added ${fmtDate(r.created_at)}`])) : h("p", { class: "muted" }, "None installed.")),
         h("div", { class: "card" }, h("h2", {}, ic("clock-rotate-left"), "Last successful check"), last ? kv([["When", fmtDate(last.ts)], ["Ref", last.ref || "-"], ["Result", last.status === "unchanged" ? "already up to date" : "registered"], ["Rules", last.rule_count != null ? last.rule_count.toLocaleString() : "-"]]) : h("p", { class: "muted" }, "No update recorded yet."))),
-      h("div", { class: "card" }, h("h2", {}, ic("list"), "Update log"), l2.length ? h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["When", "Action", "Source", "Ref", "Result", "Rules", "Change", "Time", "Error"].map(x => h("th", {}, x)))),
-        h("tbody", {}, l2.map(r => h("tr", {}, h("td", {}, fmtDate(r.ts)), h("td", {}, r.action), h("td", {}, h("span", { class: "chip gray" }, r.via)), h("td", { class: "mono small" }, r.ref ? r.ref.slice(0, 14) : "-"), h("td", {}, chip(r.status)),
-          h("td", {}, r.rule_count != null ? r.rule_count.toLocaleString() : "-"), h("td", {}, delta(r.rule_delta)), h("td", {}, r.duration_ms != null ? (r.duration_ms / 1000).toFixed(1) + " s" : "-"), h("td", { class: "err small" }, r.error || "")))))) : h("div", { class: "empty" }, "Nothing logged yet.")));
+      logCard(l2));
   }
   render(o, log);
   const sch = o.scheduler || {}, up = sch.ruleset_update;
   const next = !sch.ruleset_update_days ? "automatic updates are off (SL_RULESET_UPDATE_DAYS=0)" : !up ? "at the next check, within a few minutes" : fmtDate(new Date(new Date(up.at).getTime() + (up.ok ? sch.ruleset_update_days : 1) * 864e5).toISOString());
-  return [h("div", { class: "card" }, h("h2", {}, ic("calendar-check"), "Scheduled updates"), kv([["Follows", sch.ruleset_channel === "release" ? "the latest SigmaHQ release (tested snapshots)" : "the newest SigmaHQ commit (newest rules)"], ["Every", sch.ruleset_update_days ? sch.ruleset_update_days + " days" : "off"], ["Last check", up ? `${fmtDate(up.at)}: ${up.result}` : "not yet"], ["Next check", next], ["Loop running here", sch.background ? "yes" : "no (SL_BACKGROUND=0)"]]),
+  const full = [h("div", { class: "card" }, h("h2", {}, ic("calendar-check"), "Scheduled updates"), kv([["Follows", sch.ruleset_channel === "release" ? "the latest SigmaHQ release (tested snapshots)" : "the newest SigmaHQ commit (newest rules)"], ["Every", sch.ruleset_update_days ? sch.ruleset_update_days + " days" : "off"], ["Last check", up ? `${fmtDate(up.at)}: ${up.result}` : "not yet"], ["Next check", next], ["Loop running here", sch.background ? "yes" : "no (SL_BACKGROUND=0)"]]),
       h("div", { class: "row", style: "margin-top:14px" }, (() => { const b = h("button", { class: "btn primary", type: "button" }, ic("cloud-arrow-down"), "Update to the newest now");
         b.addEventListener("click", async () => { b.disabled = true; b.replaceChildren(ic("circle-notch", "fa-spin"), "Downloading…");
           try { const r = await api("/admin/rulesets/update", { method: "POST" }); toast(r.result === "up to date" ? "Already on the newest" : "Rules updated"); } catch (e) { toast(e.message); }
@@ -649,6 +650,16 @@ async function adminRulesets() {
         return b; })())),
     h("div", { class: "card" }, h("h2", {}, ic("cloud-arrow-down"), "Update from SigmaHQ"),
     h("p", { class: "muted small" }, "Downloads the pinned release from GitHub on the server, checks it and adds it as a new ruleset. Existing reports keep the version they used. Behind Zscaler set SL_ZSCALER=1."), form, msg), holder];
+  const names = [...new Set(o.rulesets.map(r => r.name))];
+  const go2 = n => { location.hash = "rulesets" + (n ? "/" + encodeURIComponent(n) : ""); };
+  const strip = h("div", { class: "tabs", role: "tablist", style: "margin-bottom:14px" }, [["", "All rulesets"], ...names.map(n => [n, n])].map(([k, l]) => h("button", { class: sel === k ? "on" : "", role: "tab", onclick: () => go2(k) }, k ? ic("book") : ic("layer-group"), l)));
+  if (!sel || !names.includes(sel)) return [strip, ...full];
+  const rows = o.rulesets.filter(r => r.name === sel), cur = rows[0], ids = new Set(rows.map(r => r.id));
+  return [strip, ...(sel === "sigmahq" ? full.slice(0, 2) : []),
+    h("div", { class: "card" }, h("h2", {}, ic("book"), sel), kv([["Source", cur.source], ["Newest version", cur.version], ["Rules", cur.rule_count.toLocaleString()], ["Added", fmtDate(cur.created_at)], ["Content hash", cur.hash], ["Versions installed", String(rows.length)]]),
+      sel === "sigmahq" ? null : h("p", { class: "muted small" }, "This ruleset is not updated automatically. To refresh it, put the new rules in a folder under <data>/rulesets and register that folder.")),
+    rows.length > 1 ? h("div", { class: "card" }, h("h2", {}, ic("layer-group"), "Installed versions"), kv(rows.map(r => [r.version.slice(0, 12), `${r.rule_count.toLocaleString()} rules · added ${fmtDate(r.created_at)}`]))) : null,
+    logCard(log.filter(r => ids.has(r.ruleset_id)))].filter(Boolean);
 }
 async function adminAudit() {
   const q = h("input", { type: "search", placeholder: "Filter by action prefix, e.g. login or report_deleted" });
