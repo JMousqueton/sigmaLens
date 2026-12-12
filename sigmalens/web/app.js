@@ -642,14 +642,15 @@ async function adminRulesets(sel = "") {
   render(o, log);
   const sch = o.scheduler || {}, up = sch.ruleset_update;
   const next = !sch.ruleset_update_days ? "automatic updates are off (SL_RULESET_UPDATE_DAYS=0)" : !up ? "at the next check, within a few minutes" : fmtDate(new Date(new Date(up.at).getTime() + (up.ok ? sch.ruleset_update_days : 1) * 864e5).toISOString());
-  const full = [h("div", { class: "card" }, h("h2", {}, ic("calendar-check"), "Scheduled updates"), kv([["Follows", sch.ruleset_channel === "release" ? "the latest SigmaHQ release (tested snapshots)" : "the newest SigmaHQ commit (newest rules)"], ["Every", sch.ruleset_update_days ? sch.ruleset_update_days + " days" : "off"], ["Last check", up ? `${fmtDate(up.at)}: ${up.result}` : "not yet"], ["Next check", next], ["Loop running here", sch.background ? "yes" : "no (SL_BACKGROUND=0)"]]),
+  const mkSched = all => h("div", { class: "card" }, h("h2", {}, ic("calendar-check"), "Scheduled updates"), kv([["Follows", sch.ruleset_channel === "release" ? "the latest SigmaHQ release (tested snapshots)" : "the newest SigmaHQ commit (newest rules)" + (all && (sch.auto_sources || []).includes("hayabusa") ? ", plus the newest Hayabusa commit" : "")], ["Every", sch.ruleset_update_days ? sch.ruleset_update_days + " days" : "off"], ["Last check", up ? `${fmtDate(up.at)}: ${up.result}` : "not yet"], ["Next check", next], ["Loop running here", sch.background ? "yes" : "no (SL_BACKGROUND=0)"]]),
       h("div", { class: "row", style: "margin-top:14px" }, (() => { const b = h("button", { class: "btn primary", type: "button" }, ic("cloud-arrow-down"), "Update to the newest now");
         b.addEventListener("click", async () => { b.disabled = true; b.replaceChildren(ic("circle-notch", "fa-spin"), "Downloading…");
-          try { const r = await api("/admin/rulesets/update", { method: "POST" }); toast(r.result === "up to date" ? "Already on the newest" : "Rules updated"); } catch (e) { toast(e.message); }
+          try { const rs = []; for (const src of (all ? (sch.auto_sources || ["sigmahq"]) : ["sigmahq"])) rs.push((await api("/admin/rulesets/update?source=" + src, { method: "POST" })).result); toast(rs.every(x => x === "up to date") ? "Already on the newest" : "Rules updated"); } catch (e) { toast(e.message); }
           adminView(); });
-        return b; })())),
-    h("div", { class: "card" }, h("h2", {}, ic("cloud-arrow-down"), "Update from SigmaHQ"),
-    h("p", { class: "muted small" }, "Downloads the pinned release from GitHub on the server, checks it and adds it as a new ruleset. Existing reports keep the version they used. Behind Zscaler set SL_ZSCALER=1."), form, msg), holder];
+        return b; })()));
+  const full = [mkSched(true), holder];
+  const fetchCard = h("div", { class: "card" }, h("h2", {}, ic("cloud-arrow-down"), "Update from SigmaHQ"),
+    h("p", { class: "muted small" }, "Downloads the pinned release from GitHub on the server, checks it and adds it as a new ruleset. Existing reports keep the version they used. Behind Zscaler set SL_ZSCALER=1."), form, msg);
   const names = [...new Set(o.rulesets.map(r => r.name))];
   const go2 = n => { location.hash = "rulesets" + (n ? "/" + encodeURIComponent(n) : ""); };
   const strip = h("div", { class: "tabs", role: "tablist", style: "margin-bottom:14px" }, [["", "All rulesets"], ...names.map(n => [n, n])].map(([k, l]) => h("button", { class: sel === k ? "on" : "", role: "tab", onclick: () => go2(k) }, k ? ic("book") : ic("layer-group"), l)));
@@ -665,7 +666,7 @@ async function adminRulesets(sel = "") {
         adminView(); });
       return b; })()),
     h("p", { class: "muted small" }, "Set SL_HAYABUSA_RULES=0 to stop following this repository. Existing reports keep the version they used."));
-  return [strip, ...(sel === "sigmahq" ? full.slice(0, 2) : auto ? [schedCard()] : []),
+  return [strip, ...(sel === "sigmahq" ? [mkSched(false), fetchCard] : auto ? [schedCard()] : []),
     h("div", { class: "card" }, h("h2", {}, ic("book"), sel), kv([["Source", cur.source], ["Newest version", cur.version], ["Rules", cur.rule_count.toLocaleString()], ["Added", fmtDate(cur.created_at)], ["Content hash", cur.hash], ["Versions installed", String(rows.length)]]),
       sel === "sigmahq" || auto ? null : h("p", { class: "muted small" }, "This ruleset is not updated automatically. To refresh it, put the new rules in a folder under <data>/rulesets and register that folder.")),
     rows.length > 1 ? h("div", { class: "card" }, h("h2", {}, ic("layer-group"), "Installed versions"), kv(rows.map(r => [r.version.slice(0, 12), `${r.rule_count.toLocaleString()} rules · added ${fmtDate(r.created_at)}`]))) : null,
