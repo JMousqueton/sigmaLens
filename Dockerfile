@@ -8,6 +8,7 @@ RUN groupadd --gid 10001 sigmalens && useradd --uid 10001 --gid 10001 --no-creat
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --upgrade "setuptools>=78.1.1" && pip install -r requirements.txt
+RUN find / -xdev \( -iname "*setuptools*" -o -iname "pkg_resources*" \) -not -path "/proc/*" 2>/dev/null | grep -v "/setuptools/" | head -30 # TEMP DIAG
 COPY sigmalens ./sigmalens
 RUN mkdir -p /data/sessions /data/reports && chown -R 10001:10001 /data
 USER 10001:10001
