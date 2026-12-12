@@ -162,10 +162,6 @@ Memory is limited by the container (`mem_limit`), not by the application.
 
 Rules come from [SigmaHQ](https://github.com/SigmaHQ/sigma) under the Detection Rule License 1.1 (see `LICENSE-NOTES.md`). An admin can also fetch a specific commit or tag (`POST /api/v1/admin/rulesets/fetch`, the Rulesets tab, or the CLI) or import an archive offline. `tests/rules/` holds a few SigmaHQ rules (DRL) and one rule authored for the tests. `sigmalens/demo.py` holds authored demo rules.
 
-## Upgrading from LogLens
-
-The project was renamed. Settings changed from `LL_` to `SL_` and the package from `loglens` to `sigmalens`. **Old `LL_` settings are no longer read**, so rename them before you start the new version: `python -m sigmalens.cli migrate-env` rewrites your `.env` (names only, a backup is kept), and compose files, systemd units and scripts need the same change by hand. If any `LL_` setting is still set at startup the app logs a warning naming it. Existing data, reports and accounts are unaffected. Browser sessions started before the upgrade keep working until they expire. Update any script that runs `python -m loglens...` to `python -m sigmalens...`.
-
 ## Documents
 
 - `docs/report.schema.json`: JSON Schema of the report (version 1.0)
