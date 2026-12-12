@@ -314,3 +314,27 @@ def test_process_creation_rules_also_match_security_4688_and_provider_name_exist
     con.close()
     dets, _ = run_rules(db, rules)
     assert [d.count for d in dets] == [1]
+
+
+def test_legacy_count_condition_becomes_a_correlation_and_same_title_rules_merge_once(tmp_path):
+    from datetime import datetime
+
+    from sigmalens.clock import FakeClock
+    from sigmalens.engine.rulesets import merged, register
+    from sigmalens.store import Store
+    old = ("title: Failed logons from one host\nid: 55555555-5555-4555-8555-555555555555\nlevel: medium\nlogsource:\n  product: windows\n  service: security\n"
+           "detection:\n  sel:\n    EventID: 4625\n  timeframe: 5m\n  condition: sel | count(TargetUserName) by IpAddress > 3\n")
+    rules, skipped = R.load_rule_text(old, R.make_backend(), "old.yml")
+    assert not skipped and [r.kind for r in rules] == ["correlation"] and rules[0].title == "Failed logons from one host"
+    assert R.finish_correlation(rules[0], R.DEFAULT_PIPELINES, "SystemTime") is None and "5" in rules[0].sql[0] or "300" in rules[0].sql[0]
+    _, skipped = R.load_rule_text(old.replace("> 3", "< 3"), R.make_backend(), "lt.yml")
+    assert skipped   # "fewer than N" cannot be expressed as a correlation: still skipped, with a reason
+    one = "title: Same thing\nid: {i}\nlogsource:\n  product: windows\n  category: process_creation\ndetection:\n  s:\n    A: 1\n  condition: s\n"
+    for name, i in (("sigmahq", "11111111-1111-4111-8111-111111111111"), ("hayabusa", "22222222-2222-4222-8222-222222222222")):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "r.yml").write_text(one.format(i=i))
+    st, clk = Store(str(tmp_path / "m.sqlite")), FakeClock(datetime(2026, 1, 1, tzinfo=UTC))
+    for name in ("sigmahq", "hayabusa"):
+        register(st, clk, name, "x", "v1", str(tmp_path / name))
+    assert merged(st, str(tmp_path / "out"))["rule_count"] == 1   # different ids, same title and log source

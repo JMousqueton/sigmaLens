@@ -49,6 +49,19 @@ def current(store: Store):
 _ID = re.compile(r"^id:\s*['\"]?([0-9a-fA-F-]{36})", re.M)
 
 
+_TITLE = re.compile(r"^title:\s*['\"]?(.+?)['\"]?\s*$", re.M)
+_LOGSRC = re.compile(r"^logsource:[ \t]*\n((?:[ \t]+\S.*\n?)+)", re.M)
+_LS_KEY = re.compile(r"^[ \t]+(product|service|category):[ \t]*['\"]?([^'\"#\n]+)", re.M)
+
+
+def _same_rule_key(text: str):
+    """(title, log source) of a rule, read cheaply. The same detection often exists in two rulesets under different ids."""
+    t, ls = _TITLE.search(text), _LOGSRC.search(text)
+    if not t:
+        return None
+    return t.group(1).strip().lower(), tuple(sorted((k, v.strip().lower()) for k, v in _LS_KEY.findall(ls.group(1)))) if ls else ()
+
+
 def merged(store: Store, dest: str) -> dict | None:
     """Copy the newest version of every installed ruleset into dest (a rule id found twice is kept once, first ruleset wins).
     Returns the {name, version, hash, rule_count, path} an analysis needs, or None when nothing is installed."""
@@ -60,23 +73,32 @@ def merged(store: Store, dest: str) -> dict | None:
     if not order:
         return None
     os.makedirs(dest, exist_ok=True)
-    seen: set[str] = set()
+    seen: set[str] = set()      # rule ids
+    seen_keys: set = set()      # (title, log source) of rules from the rulesets copied before
     n = 0
     for name in order:
         src = str(rows[name]["path"])
+        mine: set = set()
         for fn in sorted(os.listdir(src)):
             if not fn.endswith((".yml", ".yaml")):
                 continue
             with open(os.path.join(src, fn), "rb") as f:
                 data = f.read()
-            m = _ID.search(data.decode("utf-8", "ignore"))
+            text = data.decode("utf-8", "ignore")
+            m = _ID.search(text)
             if m:
                 if m.group(1).lower() in seen:
                     continue
                 seen.add(m.group(1).lower())
+            key = _same_rule_key(text)
+            if key:
+                if key in seen_keys:   # the same detection from an earlier ruleset (different id): keep that one
+                    continue
+                mine.add(key)
             with open(os.path.join(dest, f"{name}__{fn}"), "wb") as f:
                 f.write(data)
             n += 1
+        seen_keys |= mine
     return {"name": "all rulesets", "version": " + ".join(f"{k} {str(rows[k]['version'])[:10]}" for k in order),
             "hash": hashlib.sha256("\0".join(rows[k]["hash"] for k in order).encode()).hexdigest(), "rule_count": n, "path": dest}
 

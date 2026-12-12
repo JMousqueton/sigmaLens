@@ -83,6 +83,39 @@ def _detection_fields(rule_obj) -> list[str]:
     return sorted(out)
 
 
+_AGG = re.compile(r"^(?P<base>.+?)\s*\|\s*count\((?P<field>[\w.]*)\)\s*(?:by\s+(?P<by>[\w.]+)\s*)?(?P<op>>=|>|=)\s*(?P<n>\d+)\s*$", re.S)
+_AGG_OPS = {">": "gt", ">=": "gte", "=": "eq"}
+
+
+def _legacy_aggregation(d: dict) -> list[dict] | None:
+    """Old Sigma `condition: sel | count(field) by group > N` (no longer valid) becomes the detection plus a correlation rule
+    (event_count or value_count) over the same selection. The window is the rule's `timeframe`, else one hour.
+    Returns None when the rule has no such condition (or one that cannot be mapped, e.g. `count() < 5`)."""
+    det = d.get("detection")
+    cond = det.get("condition") if isinstance(det, dict) else None
+    if not isinstance(det, dict) or not isinstance(cond, str) or "|" not in cond:
+        return None
+    m = _AGG.match(cond.strip())
+    if not m:
+        return None
+    base = m["base"].strip()
+    name = "sl_agg_" + str(d.get("id") or d.get("title") or "rule").replace(" ", "_")
+    det2 = {k: v for k, v in det.items() if k not in ("condition", "timeframe")} | {"condition": base}
+    first = {k: v for k, v in d.items() if k != "detection"} | {"name": name, "detection": det2}
+    for k in ("level", "tags"):
+        first.pop(k, None)
+    cond_map: dict = {_AGG_OPS[m["op"]]: int(m["n"])}
+    corr: dict = {"type": "value_count" if m["field"] else "event_count", "rules": [name],
+                  "timespan": str(det.get("timeframe") or "1h"), "condition": cond_map}
+    if m["field"]:
+        cond_map["field"] = m["field"]
+    if m["by"]:
+        corr["group-by"] = [m["by"]]
+    out = {k: d[k] for k in ("title", "id", "status", "description", "references", "author", "date", "falsepositives", "level", "tags") if k in d}
+    out["correlation"] = corr
+    return [first, out]
+
+
 def load_rule_text(text: str, backend, source: str, max_bytes: int = MAX_RULE_BYTES, resolver=None) -> tuple[list[Rule], list[Skipped]]:
     if len(text.encode()) > max_bytes:
         return [], [Skipped(source, "rule file too large")]
@@ -92,6 +125,7 @@ def load_rule_text(text: str, backend, source: str, max_bytes: int = MAX_RULE_BY
         return [], [Skipped(source, "invalid YAML")]
     rules, skipped = [], []
     docs = [d for d in docs if d is not None]
+    docs = [x for d in docs for x in (_legacy_aggregation(d) if isinstance(d, dict) else None) or [d]]
     corr_docs = [d for d in docs if isinstance(d, dict) and "correlation" in d]
     used = set()   # names and ids of rules a correlation refers to: they are parts of it, not detections of their own
     for d in corr_docs:
