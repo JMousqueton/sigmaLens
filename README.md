@@ -172,4 +172,4 @@ The project was renamed. Settings changed from `LL_` to `SL_` and the package fr
 
 ## Known limitations
 
-Metadata lives in SQLite on a shared volume, so this runs on one host (PostgreSQL is planned, not built). OIDC, S3 report storage, a Helm chart and the Splunk/Elastic/OpenSearch/Timesketch export templates are not implemented. The rate limiter is per process. The container files have not been run. See `docs/decisions.md`.
+Metadata lives in SQLite on a shared volume, so this runs on one host (PostgreSQL is planned, not built).
