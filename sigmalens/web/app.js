@@ -371,7 +371,7 @@ const mitreUrl = t => "https://attack.mitre.org/techniques/" + t.replace(".", "/
 const techChip = t => h("a", { class: "chip", href: mitreUrl(t), target: "_blank", rel: "noopener noreferrer", title: "Open in MITRE ATT&CK" }, t);
 const canWrite = () => me && me.user && me.user.role !== "viewer";
 const kindChip = r => r.kind === "correlation" ? h("span", { class: "chip", title: "Counts or sequences matches of other rules over time" }, ic("diagram-project"), "Correlation") : null;
-const srcChip = r => r.src === "mine" ? h("span", { class: "chip ok" }, ic("user"), "Mine") : h("span", { class: "chip gray" }, ic("book"), "SigmaHQ");
+const srcChip = r => r.src === "mine" ? h("span", { class: "chip ok" }, ic("user"), "Mine") : r.src === "hayabusa" ? h("span", { class: "chip gray" }, ic("feather"), "Hayabusa") : h("span", { class: "chip gray" }, ic("book"), "SigmaHQ");
 const ruleHref = r => `#/rule/${r.src}/${r.rs || "-"}/${encodeURIComponent(r.id)}`;
 
 async function rulesView() {
@@ -384,7 +384,7 @@ async function rulesView() {
   const filters = h("div", { class: "row", style: "margin-top:12px" });
   const more = btn("", "angles-down", "Show more", () => fetchPage(items.length), { hidden: true });
   function drawSeg() {
-    const tabs = [["sigmahq", "book", "Latest SigmaHQ", meta && meta.sigmahq ? meta.sigmahq.rule_count.toLocaleString() : "-"], ["mine", "user", "My rules", meta ? meta.mine : 0], ["all", "layer-group", "All", ""]];
+    const tabs = [["sigmahq", "book", "Latest SigmaHQ", meta && meta.sigmahq ? meta.sigmahq.rule_count.toLocaleString() : "-"], ["hayabusa", "feather", "Hayabusa", meta && meta.hayabusa ? meta.hayabusa.rule_count.toLocaleString() : "-"], ["mine", "user", "My rules", meta ? meta.mine : 0], ["all", "layer-group", "All", ""]];
     seg.replaceChildren(...tabs.map(([k, i, l, n]) => h("button", { type: "button", role: "tab", class: catState.dataset === k ? "on" : "", "aria-selected": catState.dataset === k ? "true" : "false",
       onclick: () => { if (catState.dataset !== k) { catState.dataset = k; facets = null; fetchPage(0); } } }, ic(i), l, n !== "" ? h("span", { class: "count" }, n) : null)));
   }
@@ -411,7 +411,7 @@ async function rulesView() {
     if (!items.length) {
       const none = catState.dataset === "mine" && !filtered;
       return holder.replaceChildren(h("div", { class: "empty card" }, ic(none ? "pen-to-square" : "magnifying-glass"),
-        h("p", {}, none ? "You have not written any rule yet." : catState.dataset === "sigmahq" && !r.sigmahq ? "No SigmaHQ ruleset is installed." : "No rule matches these filters."),
+        h("p", {}, none ? "You have not written any rule yet." : catState.dataset === "sigmahq" && !r.sigmahq ? "No SigmaHQ ruleset is installed." : catState.dataset === "hayabusa" && !r.hayabusa ? "No Hayabusa ruleset is installed." : "No rule matches these filters."),
         none && canWrite() ? h("a", { class: "btn primary", href: "#/rules/new" }, ic("plus"), "Write your first rule") : null));
     }
     const techs = r2 => h("span", { class: "row", style: "gap:6px" }, r2.techniques.slice(0, 4).map(techChip), r2.techniques.length > 4 ? h("span", { class: "muted small" }, "+" + (r2.techniques.length - 4)) : null);
@@ -424,7 +424,7 @@ async function rulesView() {
         h("a", { href: ruleHref(r2), style: "display:block;margin:8px 0 4px;color:inherit;text-decoration:none" }, h("b", {}, r2.title)), h("div", { class: "muted small" }, where(r2), " ", kindChip(r2)), h("div", { style: "margin-top:8px" }, techs(r2))))));
   }
   let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { catState.q = q.value.trim(); fetchPage(0); }, 250); });
-  show(pageHead("Rule catalogue", "The detection rules the analyser can run: the latest SigmaHQ release and the rules you wrote yourself.", canWrite() ? h("a", { class: "btn primary", href: "#/rules/new" }, ic("plus"), "New rule") : null),
+  show(pageHead("Rule catalogue", "The detection rules the analyser can run: the latest SigmaHQ and Hayabusa rules and the rules you wrote yourself.", canWrite() ? h("a", { class: "btn primary", href: "#/rules/new" }, ic("plus"), "New rule") : null),
     seg, h("div", { class: "card" }, q, filters), summary, holder, h("div", { class: "row", style: "justify-content:center;margin-top:16px" }, more));
   fetchPage(0);
 }
@@ -655,9 +655,19 @@ async function adminRulesets(sel = "") {
   const strip = h("div", { class: "tabs", role: "tablist", style: "margin-bottom:14px" }, [["", "All rulesets"], ...names.map(n => [n, n])].map(([k, l]) => h("button", { class: sel === k ? "on" : "", role: "tab", onclick: () => go2(k) }, k ? ic("book") : ic("layer-group"), l)));
   if (!sel || !names.includes(sel)) return [strip, ...full];
   const rows = o.rulesets.filter(r => r.name === sel), cur = rows[0], ids = new Set(rows.map(r => r.id));
-  return [strip, ...(sel === "sigmahq" ? full.slice(0, 2) : []),
+  const auto = sel !== "sigmahq" && (sch.auto_sources || []).includes(sel), st = (sch.ruleset_updates || {})[sel];
+  const nextAt = !sch.ruleset_update_days ? "automatic updates are off (SL_RULESET_UPDATE_DAYS=0)" : !st ? "at the next check, within a few minutes" : fmtDate(new Date(new Date(st.at).getTime() + (st.ok ? sch.ruleset_update_days : 1) * 864e5).toISOString());
+  const schedCard = () => h("div", { class: "card" }, h("h2", {}, ic("calendar-check"), "Scheduled updates"),
+    kv([["Follows", "the newest commit of the repository"], ["Every", sch.ruleset_update_days ? sch.ruleset_update_days + " days" : "off"], ["Last check", st ? `${fmtDate(st.at)}: ${st.result}` : "not yet"], ["Next check", nextAt]]),
+    h("div", { class: "row", style: "margin-top:14px" }, (() => { const b = h("button", { class: "btn primary", type: "button" }, ic("cloud-arrow-down"), "Update to the newest now");
+      b.addEventListener("click", async () => { b.disabled = true; b.replaceChildren(ic("circle-notch", "fa-spin"), "Downloading…");
+        try { const r = await api("/admin/rulesets/update?source=" + encodeURIComponent(sel), { method: "POST" }); toast(r.result === "up to date" ? "Already on the newest" : "Rules updated"); } catch (e) { toast(e.message); }
+        adminView(); });
+      return b; })()),
+    h("p", { class: "muted small" }, "Set SL_HAYABUSA_RULES=0 to stop following this repository. Existing reports keep the version they used."));
+  return [strip, ...(sel === "sigmahq" ? full.slice(0, 2) : auto ? [schedCard()] : []),
     h("div", { class: "card" }, h("h2", {}, ic("book"), sel), kv([["Source", cur.source], ["Newest version", cur.version], ["Rules", cur.rule_count.toLocaleString()], ["Added", fmtDate(cur.created_at)], ["Content hash", cur.hash], ["Versions installed", String(rows.length)]]),
-      sel === "sigmahq" ? null : h("p", { class: "muted small" }, "This ruleset is not updated automatically. To refresh it, put the new rules in a folder under <data>/rulesets and register that folder.")),
+      sel === "sigmahq" || auto ? null : h("p", { class: "muted small" }, "This ruleset is not updated automatically. To refresh it, put the new rules in a folder under <data>/rulesets and register that folder.")),
     rows.length > 1 ? h("div", { class: "card" }, h("h2", {}, ic("layer-group"), "Installed versions"), kv(rows.map(r => [r.version.slice(0, 12), `${r.rule_count.toLocaleString()} rules · added ${fmtDate(r.created_at)}`]))) : null,
     logCard(log.filter(r => ids.has(r.ruleset_id)))].filter(Boolean);
 }

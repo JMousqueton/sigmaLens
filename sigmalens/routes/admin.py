@@ -54,12 +54,12 @@ def register(app, api, d) -> None:
         return {"id": rid}
 
     @api.post("/admin/rulesets/update")
-    def rulesets_update_now(req: Request):
-        """Fetch the newest SigmaHQ rules now, by the configured channel, without waiting for the schedule."""
+    def rulesets_update_now(req: Request, source: str = Query("sigmahq", pattern="^(sigmahq|hayabusa)$")):
+        """Fetch the newest rules of a source now (SigmaHQ by the configured channel), without waiting for the schedule."""
         p = need(req, "admin")
-        result = app.state.bg.update_rulesets(force=True)
-        c.audit(p.id, "ruleset_update_now", result)
-        last = c.store.one("SELECT v FROM kv WHERE k='ruleset_update'")
+        result = app.state.bg.update_source(source, force=True)
+        c.audit(p.id, "ruleset_update_now", f"{source}: {result}")
+        last = c.store.one("SELECT v FROM kv WHERE k=?", ("ruleset_update" if source == "sigmahq" else f"ruleset_update:{source}",))
         if result == "failed":
             row = c.store.one("SELECT error FROM ruleset_log ORDER BY id DESC LIMIT 1")
             raise HTTPException(502, "Update failed: " + ((row["error"] if row else "") or "see the update log")[:200])
@@ -143,6 +143,8 @@ def register(app, api, d) -> None:
             return None
         return max(0.0, (c.clock.now() - datetime.fromisoformat(iso_ts)).total_seconds())
 
+    auto_sources = ["sigmahq"] + (["hayabusa"] if s.hayabusa_rules else [])
+
     @api.get("/admin/overview")
     def admin_overview(req: Request):
         need(req, "admin")
@@ -215,6 +217,9 @@ def register(app, api, d) -> None:
                        "janitor": json.loads(jan["v"]) if jan else None},
             "scheduler": {"background": s.background, "ruleset_update_days": s.ruleset_update_days, "ruleset_channel": s.ruleset_channel,
                           "ruleset_update": json.loads((q.one("SELECT v FROM kv WHERE k='ruleset_update'") or {"v": "null"})["v"]),
+                          "ruleset_updates": {n: json.loads((q.one("SELECT v FROM kv WHERE k=?", ("ruleset_update" if n == "sigmahq" else f"ruleset_update:{n}",)) or {"v": "null"})["v"])
+                                              for n in auto_sources},
+                          "auto_sources": auto_sources,
                           "expiry_reminder_days": s.expiry_reminder_days, "audit_retention_days": s.audit_retention_days,
                           "notify_enabled": {"done": q.one("SELECT COUNT(*) AS n FROM users WHERE notify_done=1")["n"],
                                              "expiry": q.one("SELECT COUNT(*) AS n FROM users WHERE notify_expiry=1")["n"]}},

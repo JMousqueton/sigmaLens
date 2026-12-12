@@ -57,6 +57,7 @@ class Settings:
     trust_proxy: bool = field(default_factory=lambda: os.environ.get("SL_TRUST_PROXY", "0") == "1")
     quota_sessions_per_day: int = field(default_factory=lambda: _int("SL_QUOTA_SESSIONS_PER_DAY", 50))
     ruleset_update_days: int = field(default_factory=lambda: _int("SL_RULESET_UPDATE_DAYS", 7))     # 0 = never update by itself
+    hayabusa_rules: bool = field(default_factory=lambda: os.environ.get("SL_HAYABUSA_RULES", "1") == "1")   # also follow Yamato Security's hayabusa-rules
     ruleset_channel: str = field(default_factory=lambda: os.environ.get("SL_RULESET_CHANNEL", "main"))   # main = newest commit, release = newest tag
     expiry_reminder_days: int = field(default_factory=lambda: _int("SL_EXPIRY_REMINDER_DAYS", 7))   # 0 = no reminder emails
     audit_retention_days: int = field(default_factory=lambda: _int("SL_AUDIT_RETENTION_DAYS", 365))  # 0 = keep forever

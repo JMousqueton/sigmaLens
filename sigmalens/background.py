@@ -126,7 +126,8 @@ class Background:
 
     # ---- slow jobs ---------------------------------------------------
     def maintenance(self) -> dict:
-        return {"audit_pruned": self.prune_audit(), "users_pruned": self.prune_inactive_users(), "ruleset": self.update_rulesets()}
+        return {"audit_pruned": self.prune_audit(), "users_pruned": self.prune_inactive_users(), "ruleset": self.update_rulesets(),
+                "hayabusa": self.update_source("hayabusa") if self.s.hayabusa_rules else "off"}
 
     def prune_inactive_users(self) -> int:
         """Non-admin accounts with no sign-in and no API token use for SL_INACTIVE_USER_DAYS are deleted with their reports,
@@ -164,29 +165,36 @@ class Background:
     def update_rulesets(self, force: bool = False) -> str:
         """Fetch the newest SigmaHQ rules (SL_RULESET_CHANNEL: the main branch or the latest release) when due, or now with
         force=True (the admin button). Failures are retried after a day and are visible in the admin Rulesets tab."""
-        from .rulesets_fetch import fetch_sigmahq, resolve_latest_ref
+        return self.update_source("sigmahq", force)
+
+    def update_source(self, name: str, force: bool = False) -> str:
+        """The same schedule for any of rulesets_fetch.SOURCES. SigmaHQ follows SL_RULESET_CHANNEL; the others follow their newest commit."""
+        from . import rulesets_fetch as rf
         c, days = self.c, self.s.ruleset_update_days
         if days <= 0 and not force:
             return "off"
+        key = "ruleset_update" if name == "sigmahq" else f"ruleset_update:{name}"
+        channel = self.s.ruleset_channel if name == "sigmahq" else "main"
         now = c.clock.now()
-        row = c.store.one("SELECT v FROM kv WHERE k='ruleset_update'")
+        row = c.store.one("SELECT v FROM kv WHERE k=?", (key,))
         last = json.loads(row["v"]) if row else None
         wait = timedelta(days=max(days, 1)) if last and last["ok"] else timedelta(days=1)
         if last and not force and now - datetime.fromisoformat(last["at"]) < wait:
             return "not due"
         ok, result = True, "updated"
         try:
-            ref = resolve_latest_ref(self.s.ruleset_channel)
-            have = c.store.one("SELECT id FROM rulesets WHERE name='sigmahq' AND version=?", (ref,))
+            ref = rf.resolve_latest_ref(channel) if name == "sigmahq" else rf.latest_commit_ref(rf.SOURCES[name].repo)
+            have = c.store.one("SELECT id FROM rulesets WHERE name=? AND version=?", (name, ref))
             if have:
-                set_current(c.store, have["id"])   # already installed (maybe before a different one): make it the one we follow
+                if name == "sigmahq":
+                    set_current(c.store, have["id"])   # already installed (maybe before a different one): make it the one we follow
                 log_event(c.store, c.clock, "fetch", "scheduler", "system", "unchanged", ref=ref, ruleset_id=have["id"])
                 result = "up to date"
             else:
-                fetch_sigmahq(self.s, c.store, c.clock, ref, via="scheduler", actor="system", **({"downloader": self.downloader} if self.downloader else {}))
+                rf.fetch_ruleset(self.s, c.store, c.clock, name, ref, via="scheduler", actor="system", **({"downloader": self.downloader} if self.downloader else {}))
         except Exception as e:
             ok, result = False, "failed"
             log_event(c.store, c.clock, "fetch", "scheduler", "system", "failed", error=f"{type(e).__name__}: {e}")
-        c.store.execute("INSERT INTO kv(k,v) VALUES('ruleset_update',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
-                        (json.dumps({"at": now.isoformat(), "ok": ok, "result": result, "channel": self.s.ruleset_channel}),))
+        c.store.execute("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                        (key, json.dumps({"at": now.isoformat(), "ok": ok, "result": result, "channel": channel})))
         return result

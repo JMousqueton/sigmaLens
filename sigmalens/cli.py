@@ -85,14 +85,14 @@ def cmd_upload(a) -> int:
 def cmd_fetch(a) -> int:
     from .clock import Clock
     from .config import Settings
-    from .rulesets_fetch import fetch_sigmahq
+    from .rulesets_fetch import fetch_ruleset
     from .store import Store
     s = Settings()
     kw = {}
     if a.file:  # offline / air-gapped: import an archive you downloaded and checked yourself
         import shutil
         kw["downloader"] = lambda ref, dest: shutil.copy(a.file, dest)
-    print(fetch_sigmahq(s, Store(s.meta_db), Clock(), a.ref, via="import" if a.file else "cli", actor="cli", **kw))
+    print(fetch_ruleset(s, Store(s.meta_db), Clock(), a.source, a.ref, via="import" if a.file else "cli", actor="cli", **kw))
     return 0
 
 
@@ -187,9 +187,10 @@ def main(argv=None) -> int:
     u.add_argument("--url")
     u.add_argument("--token")
     u.set_defaults(fn=cmd_upload)
-    f = sub.add_parser("rulesets-fetch", help="(server) fetch a pinned SigmaHQ ref")
+    f = sub.add_parser("rulesets-fetch", help="(server) fetch a pinned SigmaHQ or Hayabusa ref")
+    f.add_argument("--source", choices=("sigmahq", "hayabusa"), default="sigmahq", help="which rule repository (default sigmahq)")
     f.add_argument("--ref", required=True, help="commit, tag or branch; recorded as the ruleset version")
-    f.add_argument("--file", help="import this local SigmaHQ .tar.gz instead of downloading")
+    f.add_argument("--file", help="import this local .tar.gz of the chosen source instead of downloading")
     f.set_defaults(fn=cmd_fetch)
     me_ = sub.add_parser("migrate-env", help="rename old LL_ settings to SL_ in .env files (keeps a backup, prints names only)")
     me_.add_argument("files", nargs="*", help="files to rewrite (default: .env)")

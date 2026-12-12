@@ -436,6 +436,58 @@ def _tgz(members, links=()):
     return buf.getvalue()
 
 
+def _hayabusa_blob(rule: bytes) -> bytes:
+    tagged = rule.replace(b"tags:\n", b"tags:\n    - sysmon\n", 1) if b"tags:\n" in rule else rule + b"tags:\n    - sysmon\n    - attack.t1218.005\n"
+    return _tgz({"hayabusa-rules-abc/sigma/builtin/a.yml": tagged, "hayabusa-rules-abc/hayabusa/b.yml": rule, "hayabusa-rules-abc/README.md": b"x"})
+
+
+def test_fetch_hayabusa_keeps_sigma_folder_flat_and_drops_bare_tags(tmp_path):
+    from sigmalens.rulesets_fetch import fetch_ruleset
+    s, app, c = make(tmp_path)
+    ctx = app.state.ctx
+    rule = open(os.path.join(HERE, "rules", "local_mshta_hta_inet_cache.yml"), "rb").read()
+    blob = _hayabusa_blob(rule)
+    rid = fetch_ruleset(s, ctx.store, ctx.clock, "hayabusa", "abc", downloader=lambda ref, dest: open(dest, "wb").write(blob))
+    row = ctx.store.one("SELECT * FROM rulesets WHERE id=?", (rid,))
+    assert row["name"] == "hayabusa" and row["rule_count"] == 1 and "Yamato-Security/hayabusa-rules" in row["source"]   # hayabusa/ folder is not Sigma
+    assert os.path.isabs(row["path"]) and os.path.basename(row["path"]).startswith("hayabusa-")
+    files = os.listdir(row["path"])
+    assert len(files) == 1 and files[0].startswith("hayabusa-rules-abc__sigma__builtin__")             # flat, like SigmaHQ
+    text = open(os.path.join(row["path"], files[0])).read()
+    assert "- sysmon" not in text and "attack.t1218.005" in text                                       # only the bare tag is removed
+    assert not ctx.store.one("SELECT v FROM kv WHERE k='sigmahq_current'")                             # SigmaHQ stays the followed ruleset
+    login(c)
+    r = c.get("/api/v1/catalogue", params={"dataset": "hayabusa"}).json()
+    assert r["total"] == 1 and r["items"][0]["src"] == "hayabusa" and r["hayabusa"]["rule_count"] == 1
+    item = c.get("/api/v1/catalogue/item", params={"src": "hayabusa", "id": r["items"][0]["id"], "rs": r["items"][0]["rs"]})
+    assert item.status_code == 200 and item.json()["src"] == "hayabusa" and item.json()["ruleset"] == "hayabusa"
+    assert c.get("/api/v1/catalogue", params={"dataset": "all"}).json()["all"] >= 1
+
+
+def test_hayabusa_update_follows_the_same_schedule(tmp_path, monkeypatch):
+    import json as _json
+    from datetime import timedelta
+
+    import sigmalens.rulesets_fetch as rf
+    s, app, c = make(tmp_path, ruleset_update_days=7)
+    ctx, bg = app.state.ctx, app.state.bg
+    rule = open(os.path.join(HERE, "rules", "local_mshta_hta_inet_cache.yml"), "rb").read()
+    blob = _hayabusa_blob(rule)
+    bg.downloader = lambda ref, dest: open(dest, "wb").write(blob)
+    seen = []
+    monkeypatch.setattr(rf, "latest_commit_ref", lambda repo=rf.REPO_SIGMAHQ: seen.append(repo) or "b" * 40)
+    assert bg.update_source("hayabusa") == "updated" and seen == ["Yamato-Security/hayabusa-rules"]
+    assert ctx.store.one("SELECT version FROM rulesets WHERE name='hayabusa'")["version"] == "b" * 40
+    assert bg.update_source("hayabusa") == "not due"
+    ctx.store.execute("UPDATE kv SET v=? WHERE k='ruleset_update:hayabusa'", (_json.dumps({"at": (ctx.clock.now() - timedelta(days=8)).isoformat(), "ok": True, "result": "updated"}),))
+    assert bg.update_source("hayabusa") == "up to date"                                                # same commit: no download
+    assert not ctx.store.one("SELECT 1 FROM kv WHERE k='ruleset_update'")                              # SigmaHQ keeps its own schedule state
+    s2, app2, _ = make(tmp_path / "off", ruleset_update_days=0)
+    assert app2.state.bg.update_source("hayabusa") == "off"
+    s3, app3, _ = make(tmp_path / "noh", hayabusa_rules=False)
+    assert app3.state.bg.maintenance()["hayabusa"] == "off"
+
+
 def test_fetch_sigmahq_pinned_and_filtered(env):
     from sigmalens.rulesets_fetch import fetch_sigmahq
     s, app, c, rid = env

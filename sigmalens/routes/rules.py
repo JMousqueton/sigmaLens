@@ -98,6 +98,10 @@ def register(app, api, d) -> None:
     def latest_sigmahq():
         return current_ruleset(c.store)
 
+    def latest_named(name: str):
+        """The newest installed copy of a ruleset such as hayabusa."""
+        return c.store.one("SELECT * FROM rulesets WHERE name=? ORDER BY created_at DESC LIMIT 1", (name,))
+
     def my_entries(p: Principal) -> list[dict]:
         out = []
         for r in c.store.all("SELECT * FROM user_rules WHERE user_id=?", (p.id,)):
@@ -107,28 +111,33 @@ def register(app, api, d) -> None:
         return out
 
     @api.get("/catalogue")
-    def catalogue_list(req: Request, dataset: str = Query("sigmahq", pattern="^(sigmahq|mine|all)$"), q: str = Query("", max_length=200),
+    def catalogue_list(req: Request, dataset: str = Query("sigmahq", pattern="^(sigmahq|hayabusa|mine|all)$"), q: str = Query("", max_length=200),
                        level: str = Query("", max_length=20), tactic: str = Query("", max_length=40), product: str = Query("", max_length=40),
                        status: str = Query("", max_length=20), technique: str = Query("", max_length=12),
                        category: str = Query("", max_length=60), offset: int = Query(0, ge=0, le=100000),
                        limit_: int = Query(50, alias="limit", ge=1, le=200)):
-        """Rules of the latest SigmaHQ ruleset, of the caller's own rules, or both."""
+        """Rules of the latest SigmaHQ or Hayabusa ruleset, of the caller's own rules, or all of them."""
         p = need(req)
         entries: list[dict] = []
         rs = latest_sigmahq()
         if dataset in ("sigmahq", "all") and rs and os.path.isdir(rs["path"]):
             entries += [e | {"src": "sigmahq", "rs": rs["id"], "enabled": True} for e in catalogue.index(s.data_dir, rs)["rules"]]
+        hb = latest_named("hayabusa")
+        if dataset in ("hayabusa", "all") and hb and os.path.isdir(hb["path"]):
+            known = {e["id"] for e in entries}   # Hayabusa re-ships many SigmaHQ rules: list each rule id once in "All"
+            entries += [e | {"src": "hayabusa", "rs": hb["id"], "enabled": True} for e in catalogue.index(s.data_dir, hb)["rules"] if e["id"] not in known]
         if dataset in ("mine", "all"):
             entries += my_entries(p)
         found = catalogue.search({"rules": entries}, q, level, tactic, product, status, technique.upper(), category)
         keys = ("id", "title", "level", "status", "tactics", "techniques", "product", "category", "service", "date", "modified", "src", "rs", "enabled", "kind")
         return {"total": len(found), "all": len(entries), "offset": offset, "facets": catalogue.facets_for(entries),
                 "sigmahq": {"id": rs["id"], "version": rs["version"], "rule_count": rs["rule_count"], "added": rs["created_at"]} if rs else None,
+                "hayabusa": {"id": hb["id"], "version": hb["version"], "rule_count": hb["rule_count"], "added": hb["created_at"]} if hb else None,
                 "mine": c.store.one("SELECT COUNT(*) AS n FROM user_rules WHERE user_id=?", (p.id,))["n"],
                 "items": [{k: e.get(k) for k in keys} | {"description": e["description"][:220]} for e in found[offset:offset + limit_]]}
 
     @api.get("/catalogue/item")
-    def catalogue_item(req: Request, src: str = Query(pattern="^(sigmahq|mine)$"), id: str = Query(max_length=80),   # noqa: A002
+    def catalogue_item(req: Request, src: str = Query(pattern="^(sigmahq|hayabusa|mine)$"), id: str = Query(max_length=80),   # noqa: A002
                        rs: str = Query("", max_length=40)):
         p = need(req)
         if not catalogue.RULE_ID.match(id):
@@ -148,7 +157,7 @@ def register(app, api, d) -> None:
             d = catalogue.detail(row["path"], e)
         except (OSError, ValueError):
             raise HTTPException(404, "Not found") from None
-        return {k: v for k, v in e.items() if k != "file"} | d | {"src": "sigmahq", "rs": row["id"], "ruleset": row["name"], "ruleset_version": row["version"]}
+        return {k: v for k, v in e.items() if k != "file"} | d | {"src": src, "rs": row["id"], "ruleset": row["name"], "ruleset_version": row["version"]}
 
     # ---------------- rulesets + admin ----------------
     @api.get("/rulesets")

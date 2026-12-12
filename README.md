@@ -21,16 +21,17 @@ Single-page app in `sigmalens/web/` (no build step): light, dark and automatic t
 |---|---|
 | Analyse | Upload logs (chunked, resumable, with a warning before the size limit), pick a ruleset, optionally add your own rules and ask for an email when done |
 | Reports | Your reports, their expiry, one-click share links |
-| Rules | Catalogue with a switch between **Latest SigmaHQ**, **My rules** and **All**; search and filters; a form to write, check, test and save your own rules |
+| Rules | Catalogue with a switch between **Latest SigmaHQ**, **Hayabusa**, **My rules** and **All**; search and filters; a form to write, check, test and save your own rules |
 | Account | Passkeys, API tokens, email notification settings |
 | `/admin` | Admins from `SL_ADMIN_EMAILS` only (anyone else gets a 404): overview and warnings, users, jobs, rulesets with the update log and schedule, system details, audit log |
 
 ## Rules
 
-- **Catalogue.** Every rule of the latest SigmaHQ ruleset with its logic, ATT&CK links, references and false positives.
+- **Catalogue.** Every rule of the latest SigmaHQ and Hayabusa rulesets with its logic, ATT&CK links, references and false positives.
 - **Your own rules.** Private to you. Write one in the form (title, level, ATT&CK tags, log source, conditions) or as YAML, press *Check* to see the SQL it becomes, and paste sample events to see which ones match before you save. Saved rules can be switched on or off and run in your analyses, alone or together with SigmaHQ.
 - **Correlation rules.** Standard Sigma correlation (`event_count`, `value_count`, `temporal`, grouped by a field over a time window). Put the correlation and the rules it counts in one YAML file, or refer to SigmaHQ rules by name or id. They need a time column in the data (such as `SystemTime`); logs without one skip them with a reason in the report.
-- **Updates.** The web process checks SigmaHQ every `SL_RULESET_UPDATE_DAYS` days and installs the newest rules (`SL_RULESET_CHANNEL`: the main branch by default, or the latest release). The admin Rulesets tab has an "Update to the newest now" button. Each check, success or failure, is in the admin update log. Every report records the ruleset name, version and content hash.
+- **Hayabusa.** The `sigma/` folder of [Yamato-Security/hayabusa-rules](https://github.com/Yamato-Security/hayabusa-rules) (Detection Rule License 1.1) is kept up to date the same way, from its newest commit. Rules with a tag that has no namespace (a lone `sysmon`) lose that one tag, because pySigma rejects the whole rule over it. Hayabusa re-uses many SigmaHQ rule ids, so the **All** tab lists each id once. Set `SL_HAYABUSA_RULES=0` to stop following it.
+- **Updates.** The web process checks SigmaHQ (and Hayabusa) every `SL_RULESET_UPDATE_DAYS` days and installs the newest rules (`SL_RULESET_CHANNEL`: the main branch by default, or the latest release). The admin Rulesets tab has an "Update to the newest now" button. Each check, success or failure, is in the admin update log. Every report records the ruleset name, version and content hash.
 
 ## Architecture
 
@@ -94,7 +95,7 @@ The worker runs with no network, a read-only root filesystem, all capabilities d
 ```bash
 export SL_URL=https://sigmalens.example.org SL_TOKEN=sl_...          # token from the app (Account > API tokens; needs SL_API_TOKENS=admin or on on the server)
 python -m sigmalens.cli upload --events ./logs --ruleset default --wait --out report.json
-python -m sigmalens.cli rulesets-fetch --ref <commit> [--file sigma.tar.gz]   # on the server
+python -m sigmalens.cli rulesets-fetch [--source sigmahq|hayabusa] --ref <commit> [--file rules.tar.gz]   # on the server
 python -m sigmalens.cli janitor                                                # on the server
 python -m sigmalens.cli migrate-env [.env] [--dry-run]                         # one-off: rename old LL_ settings to SL_
 ```
@@ -126,6 +127,7 @@ All settings are environment variables, usually kept in a `.env` file (copy `.en
 | `SL_QUOTA_SESSIONS_PER_DAY` | `50` | Per-user analyses per rolling 24 hours |
 | `SL_API_TOKENS` | `off` | Who may use API tokens (the CLI and scripts): `off` nobody (default), `admin` admins only, `on` every user. Applies when a token is created **and** each time one is used, so switching it off stops existing tokens too |
 | `SL_RULESET_UPDATE_DAYS` | `7` | The web process checks SigmaHQ this often and installs newer rules. `0` turns it off. Failures are retried after a day and shown in the admin Rulesets tab |
+| `SL_HAYABUSA_RULES` | `1` | Also follow Yamato Security's hayabusa-rules (newest commit, same schedule as SigmaHQ). `0` turns it off; an installed Hayabusa ruleset stays available |
 | `SL_RULESET_CHANNEL` | `main` | What the update follows: `main` is SigmaHQ's newest commit (newest rules, the default), `release` is the latest tagged release (tested snapshots, usually weeks behind) |
 | `SL_EXPIRY_REMINDER_DAYS` | `7` | Email people whose reports expire within this many days (if their reminder setting is on). `0` sends none |
 | `SL_INACTIVE_USER_DAYS` | `100` | Non-admin accounts with no sign-in (or API token use) for this long are deleted with their reports, rules, passkeys and tokens. Admins are never removed. `0` keeps everyone |
