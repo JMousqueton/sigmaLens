@@ -184,7 +184,7 @@ async function analyseView() {
   const startBtn = h("button", { class: "btn primary lg", disabled: true, onclick: start }, ic("play"), "Start analysis");
   const msg = h("p", { class: "err", role: "alert" });
   const withMine = h("input", { type: "checkbox", checked: nMine > 0 }), mineRow = h("label", { class: "check", hidden: !nMine }, withMine, h("span", {}, `Also run my own rules (${nMine} enabled)`));
-  const rs = h("select", { onchange: () => { mineRow.hidden = !nMine || rs.value === "mine"; } }, (new Set(rulesets.map(r => r.name)).size > 1 ? [h("option", { value: "all" }, "All rulesets (newest of each)")] : []).concat(rulesets.map(r => h("option", { value: r.id, selected: !!r.current }, `${r.name} ${String(r.version).slice(0, 10)} (${r.rule_count} rules)${r.current ? " - current" : ""}`))),
+  const rs = h("select", { onchange: () => { mineRow.hidden = !nMine || rs.value === "mine"; } }, (new Set(rulesets.map(r => r.name)).size > 1 ? [h("option", { value: "all" }, "All rulesets (newest of each)")] : []).concat(rulesets.map(r => h("option", { value: r.id, selected: !!r.current }, `${r.name} ${String(r.version).slice(0, 10)} (${r.rule_count} rules)`))),
     nMine ? h("option", { value: "mine" }, `My rules only (${nMine})`) : null);
   const lvl = h("select", {}, ["informational", "low", "medium", "high", "critical"].map(l => h("option", { value: l }, l[0].toUpperCase() + l.slice(1))));
   const hasMail = !!(me.user && me.user.has_email), notify = h("input", { type: "checkbox", checked: hasMail && !!me.user.notify_done, disabled: !hasMail });
