@@ -1,6 +1,6 @@
 # Licence notes
 
-This repository has no licence file for the SigmaLens code yet. The owner must choose one before distributing it.
+The SigmaLens code is released under the MIT License (see `LICENSE`). The third-party material below keeps its own licences.
 
 ## Third-party material
 

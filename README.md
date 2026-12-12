@@ -168,11 +168,6 @@ The project was renamed. Settings changed from `LL_` to `SL_` and the package fr
 
 ## Documents
 
-- `docs/retention-and-purge.md`: exactly when data is deleted and how that is verified
-- `docs/threat-model.md` and `SECURITY.md`: what is trusted, what is not, and the known gaps
-- `docs/gdpr.md`: data minimisation and the processing note
-- `docs/decisions.md`: every design decision and deviation, with reasons
-- `docs/postgresql-plan.md`: how PostgreSQL would be added for Docker deployments
 - `docs/report.schema.json`: JSON Schema of the report (version 1.0)
 
 ## Known limitations
