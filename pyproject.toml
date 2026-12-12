@@ -1,6 +1,7 @@
 [project]
 name = "sigmalens"
 version = "0.1.0"
+description = "Upload logs, run Sigma rules in an isolated worker, get a self-contained detection report with a MITRE ATT&CK map. Raw logs are deleted after analysis."
 requires-python = ">=3.12"
 
 [tool.ruff]
