@@ -271,3 +271,24 @@ def test_large_hash_list_rule_runs(evtx_db):
     assert len(rules[0].sql[0]) > 200_000
     dets, stats = run_rules(evtx_db, rules)
     assert stats.rules_errored == 0
+
+
+def test_merged_rulesets_keep_each_rule_id_once(tmp_path):
+    from datetime import datetime
+
+    from sigmalens.clock import FakeClock
+    from sigmalens.engine.rulesets import merged, register
+    from sigmalens.store import Store
+    rule = "title: {t}\nid: {i}\nlogsource:\n  product: windows\ndetection:\n  s:\n    A: 1\n  condition: s\n"
+    ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"]
+    for name, picked in (("sigmahq", ids[:2]), ("hayabusa", ids[1:])):
+        d = tmp_path / name
+        d.mkdir()
+        for i in picked:
+            (d / f"{i[:4]}.yml").write_text(rule.format(t=i[:4], i=i))
+    st, clk = Store(str(tmp_path / "m.sqlite")), FakeClock(datetime(2026, 1, 1, tzinfo=UTC))
+    for name in ("sigmahq", "hayabusa"):
+        register(st, clk, name, "x", "v1", str(tmp_path / name))
+    rs = merged(st, str(tmp_path / "out"))
+    assert rs and rs["rule_count"] == 3 and len(os.listdir(rs["path"])) == 3   # 4 files, one shared id
+    assert "sigmahq" in rs["version"] and "hayabusa" in rs["version"]

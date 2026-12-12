@@ -199,6 +199,9 @@ def register(app, api, d) -> None:
         if body.ruleset_id == "mine":
             if not mine:
                 raise HTTPException(422, "You have no enabled personal rules")
+        elif body.ruleset_id == "all":
+            if not c.store.one("SELECT 1 FROM rulesets"):
+                raise HTTPException(422, "Unknown ruleset")
         elif not c.store.one("SELECT 1 FROM rulesets WHERE id=?", (body.ruleset_id,)):
             raise HTTPException(422, "Unknown ruleset")
         if body.my_rules and not mine:

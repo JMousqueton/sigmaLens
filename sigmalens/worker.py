@@ -9,6 +9,7 @@ from datetime import timedelta
 from .analyze import Options, make_analysis
 from .clock import Clock
 from .config import Settings
+from .engine.rulesets import merged
 from .jobs import Jobs
 from .lifecycle import Lifecycle
 from .store import Store
@@ -49,6 +50,11 @@ def run_one(settings: Settings, store: Store, clock: Clock, lc: Lifecycle, jobs:
             os.makedirs(empty, exist_ok=True)
             rs = {"name": "your-rules", "version": clock.now().date().isoformat(), "rule_count": len(mine), "path": empty,
                   "hash": hashlib.sha256("\0".join(mine).encode()).hexdigest()}
+        elif opts["ruleset_id"] == "all":
+            m = merged(store, os.path.join(wd, "all_rulesets"))
+            if not m:
+                raise RuntimeError("ruleset not found")
+            rs = m
         else:
             rs = store.one("SELECT * FROM rulesets WHERE id=?", (opts["ruleset_id"],))
             if not rs:

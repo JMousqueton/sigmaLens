@@ -1,5 +1,6 @@
 import hashlib
 import os
+import re
 import uuid
 
 from ..clock import Clock
@@ -43,6 +44,41 @@ def current(store: Store):
     row = store.one("SELECT r.* FROM rulesets r JOIN kv ON kv.k='sigmahq_current' AND kv.v=r.id")
     return (row or store.one("SELECT * FROM rulesets WHERE name='sigmahq' ORDER BY created_at DESC LIMIT 1")
             or store.one("SELECT * FROM rulesets ORDER BY created_at DESC LIMIT 1"))
+
+
+_ID = re.compile(r"^id:\s*['\"]?([0-9a-fA-F-]{36})", re.M)
+
+
+def merged(store: Store, dest: str) -> dict | None:
+    """Copy the newest version of every installed ruleset into dest (a rule id found twice is kept once, first ruleset wins).
+    Returns the {name, version, hash, rule_count, path} an analysis needs, or None when nothing is installed."""
+    cur = current(store)
+    rows = {r["name"]: r for r in store.all("SELECT * FROM rulesets ORDER BY created_at DESC")[::-1]}   # newest per name
+    if cur:
+        rows[cur["name"]] = cur
+    order = ([cur["name"]] if cur else []) + sorted(n for n in rows if not cur or n != cur["name"])
+    if not order:
+        return None
+    os.makedirs(dest, exist_ok=True)
+    seen: set[str] = set()
+    n = 0
+    for name in order:
+        src = str(rows[name]["path"])
+        for fn in sorted(os.listdir(src)):
+            if not fn.endswith((".yml", ".yaml")):
+                continue
+            with open(os.path.join(src, fn), "rb") as f:
+                data = f.read()
+            m = _ID.search(data.decode("utf-8", "ignore"))
+            if m:
+                if m.group(1).lower() in seen:
+                    continue
+                seen.add(m.group(1).lower())
+            with open(os.path.join(dest, f"{name}__{fn}"), "wb") as f:
+                f.write(data)
+            n += 1
+    return {"name": "all rulesets", "version": " + ".join(f"{k} {str(rows[k]['version'])[:10]}" for k in order),
+            "hash": hashlib.sha256("\0".join(rows[k]["hash"] for k in order).encode()).hexdigest(), "rule_count": n, "path": dest}
 
 
 def register(store: Store, clock: Clock, name: str, source: str, version: str, path: str) -> str:
