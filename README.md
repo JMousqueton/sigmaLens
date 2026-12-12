@@ -43,21 +43,6 @@ SigmaLens ships no rules of its own. It downloads rule sets from public reposito
 | **Hayabusa** | [Yamato-Security/hayabusa-rules](https://github.com/Yamato-Security/hayabusa-rules) | Rules of the Hayabusa Windows event log tool, kept as Sigma in its `sigma/` folder. Mostly SigmaHQ rules rewritten per log source (a Sysmon copy and a Windows Security copy), plus rules only Hayabusa has. | about 4,800 | The newest commit, on the same schedule (`SL_HAYABUSA_RULES=0` turns it off) |
 | **Your own rules** | the Rules page | Private to you. Written in a form or as YAML. | yours | - |
 
-Both public sources are under the Detection Rule License 1.1 (see `LICENSE-NOTES.md`). They are installed side by side as separate rulesets; the admin Rulesets page has a tab for each.
-
-**Choosing what an analysis runs.** The ruleset menu on the Analyse page offers each installed ruleset, **All rulesets** and your own rules. *All rulesets* takes the newest version of each source and merges them:
-
-- A rule id found twice is run once.
-- Rules with the same title and the same log source in two sources are run once, the earlier source's copy winning (SigmaHQ first). Hayabusa's Sysmon and Security copies of a SigmaHQ rule count as the same rule.
-- The report names the merged ruleset and the version of each source it used.
-
-**How rules meet your logs.**
-
-- *Process creation.* A process-creation rule runs against Sysmon event 1 and also against Windows Security event 4688 (`NewProcessName`, `ParentProcessName`, `CommandLine`), so logs without Sysmon are covered.
-- *Provider name.* EVTX events carry `Provider_Name` and `Provider_Guid`, which many rules test (for example event 1102, log cleared).
-- *Counting rules.* Old Sigma rules of the form `selection | count(field) by group > N` are no longer valid Sigma. SigmaLens turns them into a correlation rule (`event_count` or `value_count`) over the rule's `timeframe`, or one hour when it has none. Rules that count *fewer than* N cannot be expressed this way and are skipped with a reason in the report.
-- *What cannot load.* Rules pySigma cannot convert are listed with their reason in the report (for example unfilled placeholders or an unsupported modifier). Hayabusa rules lose a bare tag such as `sysmon` first, because pySigma rejects the whole rule over it.
-
 ## Architecture
 
 ```
