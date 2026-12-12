@@ -2,10 +2,12 @@
 # Python 3.14 matches the interpreter the test suite runs on. Pin by digest in your registry build.
 FROM python:3.14-slim-bookworm AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+# Pick up the Debian security fixes published since the base image was built (trivy gates CI on fixable HIGH/CRITICAL).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 10001 sigmalens && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin sigmalens
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install --upgrade "setuptools>=78.1.1" && pip install -r requirements.txt
 COPY sigmalens ./sigmalens
 RUN mkdir -p /data/sessions /data/reports && chown -R 10001:10001 /data
 USER 10001:10001
