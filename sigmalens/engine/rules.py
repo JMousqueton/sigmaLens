@@ -7,7 +7,7 @@ import yaml
 from sigma.backends.sqlite import sqlite
 from sigma.collection import SigmaCollection
 from sigma.pipelines.sysmon import sysmon_pipeline
-from sigma.pipelines.windows import windows_logsource_pipeline
+from sigma.pipelines.windows import windows_audit_pipeline, windows_logsource_pipeline
 
 MAX_RULE_BYTES = 256 * 1024            # rules uploaded by a user
 RULESET_MAX_BYTES = 2 * 1024 * 1024    # rules from a fetched ruleset (some vulnerable-driver lists are ~300 KB)
@@ -62,7 +62,12 @@ def make_backend(pipelines=DEFAULT_PIPELINES, fulltext_field: str | None = FULLT
     opts = {"fulltext_field": fulltext_field} if fulltext_field else {}
     if timestamp_field:   # correlation rules window events by time; this is the data's own time column
         opts["timestamp_field"] = timestamp_field
-    return sqlite.sqliteBackend(_combine([PIPELINES[p]() for p in pipelines if p != "none"]), **opts)
+    be = sqlite.sqliteBackend(_combine([PIPELINES[p]() for p in pipelines if p != "none"]), **opts)
+    if "sysmon" in pipelines:
+        # Process-creation rules are written for Sysmon (event 1). The same rule also runs against Windows Security
+        # event 4688 (NewProcessName, ParentProcessName, CommandLine), so logs without Sysmon are not blind to them.
+        be.audit = sqlite.sqliteBackend(_combine([windows_audit_pipeline(), windows_logsource_pipeline()]), **opts)  # type: ignore[attr-defined]
+    return be
 
 
 def _detection_fields(rule_obj) -> list[str]:
@@ -104,8 +109,15 @@ def load_rule_text(text: str, backend, source: str, max_bytes: int = MAX_RULE_BY
             continue
         try:
             coll = SigmaCollection.from_dicts([d])
-            sql = backend.convert(coll)
+            sql = list(backend.convert(coll))
             fields = _detection_fields(coll.rules[0])
+            audit = getattr(backend, "audit", None)
+            ls = d.get("logsource") or {}
+            if audit and str(ls.get("category", "")).lower() == "process_creation" and str(ls.get("product", "")).lower() == "windows":
+                try:
+                    sql += [q for q in audit.convert(SigmaCollection.from_dicts([d])) if q not in sql]   # the 4688 variant
+                except Exception:   # noqa: S110  a field with no 4688 counterpart: the Sysmon query still runs
+                    pass
         except Exception as e:  # pySigma raises many types; message only, never content
             # rule-derived message only (never log content); first line, bounded, so skips are actionable
             skipped.append(Skipped(source, f"conversion failed: {type(e).__name__}: {str(e).splitlines()[0][:120] if str(e) else ''}"))

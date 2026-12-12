@@ -26,6 +26,8 @@ def flatten(ev: dict, dotted: bool = False) -> dict[str, str]:
                 return
         sv = v if isinstance(v, str) else str(v)
         out[name] = sv
+        if len(path) > 1 and path[-2] == "Provider" and path[-1] in ("Name", "Guid"):
+            out.setdefault("Provider_" + path[-1], sv)   # the name Sigma rules use (Provider_Name: Microsoft-Windows-Eventlog)
         if dotted and len(path) > 1:  # JSON sources: also keep the full path, e.g. gcp.audit.method_name
             full = col(".".join(path))
             if full != name:

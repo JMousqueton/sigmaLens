@@ -292,3 +292,25 @@ def test_merged_rulesets_keep_each_rule_id_once(tmp_path):
     rs = merged(st, str(tmp_path / "out"))
     assert rs and rs["rule_count"] == 3 and len(os.listdir(rs["path"])) == 3   # 4 files, one shared id
     assert "sigmahq" in rs["version"] and "hayabusa" in rs["version"]
+
+
+def test_process_creation_rules_also_match_security_4688_and_provider_name_exists(tmp_path):
+    import sqlite3
+
+    from sigmalens.engine.run import run_rules
+    from sigmalens.ingest.flatten import flatten
+    ev = {"Event": {"System": {"Provider": {"#attributes": {"Name": "Microsoft-Windows-Eventlog"}}, "EventID": 1102, "Channel": "Security"}}}
+    assert flatten(ev)["Provider_Name"] == "Microsoft-Windows-Eventlog"
+    rule = ("title: whoami\nid: 44444444-4444-4444-8444-444444444444\nlevel: high\nlogsource:\n  category: process_creation\n  product: windows\n"
+            "detection:\n  s:\n    Image|endswith: '\\\\whoami.exe'\n    CommandLine|contains: ' /all'\n  condition: s\n")
+    be = R.make_backend()
+    rules, _ = R.load_rule_text(rule, be, "w.yml")
+    assert len(rules[0].sql) == 2 and "4688" in rules[0].sql[1] and "NewProcessName" in rules[0].sql[1]
+    db = str(tmp_path / "e.sqlite")
+    con = sqlite3.connect(db)
+    con.execute('CREATE TABLE logs (EventID TEXT COLLATE NOCASE, Channel TEXT COLLATE NOCASE, NewProcessName TEXT COLLATE NOCASE, CommandLine TEXT COLLATE NOCASE, _sl_fulltext TEXT)')
+    con.execute("INSERT INTO logs VALUES ('4688','Security','C:\\Windows\\System32\\whoami.exe','whoami /all','')")
+    con.commit()
+    con.close()
+    dets, _ = run_rules(db, rules)
+    assert [d.count for d in dets] == [1]

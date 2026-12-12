@@ -8,7 +8,7 @@ import tempfile
 import yaml
 
 from .engine import rules as R
-from .engine.run import TIME_COLUMNS, ensure_columns
+from .engine.run import NO_COL, TIME_COLUMNS, ensure_columns
 from .engine.sandbox import ReadOnlyDB, SandboxError
 from .ingest.loader import Loader
 
@@ -147,7 +147,17 @@ def run_sample(rule: R.Rule, sample: str) -> dict:
                         "alerts": [{"group": json.loads(r[0] or "{}"), "events": r[4], "metric": r[3]} for r in rows[:20]], "alert_count": len(rows)}
             hit: set[int] = set()
             for sql in rule.sql:
-                hit |= {row[0] for row in ro.query(f"SELECT row_id FROM ({sql.rstrip().rstrip(';')})", 5.0)}  # noqa: S608
+                for _ in range(20):   # a variant (e.g. Security 4688) may name columns the sample lacks: add them as NULL and retry
+                    try:
+                        hit |= {row[0] for row in ro.query(f"SELECT row_id FROM ({sql.rstrip().rstrip(';')})", 5.0)}  # noqa: S608
+                        break
+                    except SandboxError as e:
+                        m = NO_COL.search(str(e))
+                        if not m:
+                            raise
+                        ro.close()
+                        ensure_columns(db, [m.group(1)])
+                        ro = ReadOnlyDB(db)
         finally:
             ro.close()
     return {"events": len(events), "matched": sorted(hit), "sample_fields": sorted(present)}
